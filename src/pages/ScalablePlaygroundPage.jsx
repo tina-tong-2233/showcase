@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { cloneElement, createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 
 import {
     CheckboxGroup,
@@ -8,9 +8,13 @@ import {
     Rangeslider,
     SingleSelectDropdown,
     Singleslider,
+    SuperProvenanceWidget,
+    useProvenance,
 } from "provenance-widgets";
 
-import { SuperProvenanceBoundary } from "../components/SuperProvenanceBoundary";
+import ScalablePlaygroundSettings from "../features/scalable-playground/ScalablePlaygroundSettings";
+import { buildScalability, createScalabilitySettings, effectiveScalability, supportsStrategy } from "../features/scalable-playground/scalablePlaygroundScalability";
+import { createSuperHistoryImporter } from "../features/scalable-playground/scalablePlaygroundSuperHistory";
 import WidgetCard from "../components/WidgetCard";
 
 import { createSimulatedProvenance } from "../data/scalablePlaygroundFixtures";
@@ -58,7 +62,67 @@ const provenanceComponents = [
     "multi-select-dropdown",
 ];
 
-function ScalableWidgets({ provenanceMode = "interaction", idPrefix = "", provenances = {} }) {
+const ScalabilityContext = createContext(null);
+const unavailableMessage = "Current scalability strategy not available";
+
+function ScalableWidgetCard({ id, title, children }) {
+    const scalability = useContext(ScalabilityContext);
+    const widgetId = id.replace(/^scalable-/, "");
+    const container = useRef(null);
+    const [view, setView] = useState(null);
+    const effective = useMemo(() => effectiveScalability(widgetId, scalability), [widgetId, scalability]);
+
+    useEffect(() => {
+        const readView = () => {
+            const state = container.current?.querySelector(".provenance-button")?.dataset.provenanceState;
+            setView(state === "temporal" ? "temporal_view" : state === "aggregate" ? "aggregate_view" : null);
+        };
+        const observer = new MutationObserver(readView);
+        observer.observe(container.current, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-provenance-state"] });
+        const handleView = event => { if (event.detail?.target === id) queueMicrotask(readView); };
+        const events = ["provenance-timeline-toggle", "provenance-dropdown-toggle", "provenance-timeline-visibility", "provenance-dropdown-visibility", "provenance-panel-visibility"];
+        events.forEach(event => window.addEventListener(event, handleView));
+        readView();
+        return () => {
+            observer.disconnect();
+            events.forEach(event => window.removeEventListener(event, handleView));
+        };
+    }, [id]);
+
+    const unavailable = view && !supportsStrategy(widgetId, view, scalability[view].strategy);
+    return <div ref={container}>
+        <WidgetCard id={id} title={title}>
+            {cloneElement(children, { scalability: effective })}
+            {unavailable && <div role="status">{unavailableMessage}</div>}
+        </WidgetCard>
+    </div>;
+}
+
+function ScalableSuperBoundary({ id, components, scalability, provenances, children }) {
+    const container = useRef(null);
+    const [registeredComponents] = useProvenance();
+    const [importHistory] = useState(createSuperHistoryImporter);
+    const [temporalHistoryVisible, setTemporalHistoryVisible] = useState(false);
+    const effective = useMemo(() => effectiveScalability("superprovenance", scalability), [scalability]);
+    useEffect(() => {
+        importHistory(registeredComponents.get(id), provenances);
+    }, [id, registeredComponents, provenances, importHistory]);
+    useEffect(() => {
+        const readView = () => setTemporalHistoryVisible(Boolean(container.current?.querySelector("[data-provenance-super-temporal] [data-provenance-super-interaction]")));
+        const observer = new MutationObserver(readView);
+        observer.observe(container.current, { subtree: true, childList: true });
+        readView();
+        return () => observer.disconnect();
+    }, []);
+    return <div ref={container}>
+        <SuperProvenanceWidget id={id} components={components} scalability={effective} default>
+            {temporalHistoryVisible && !supportsStrategy("superprovenance", "temporal_view", scalability.temporal_view.strategy) && <div role="status">{unavailableMessage}</div>}
+            {children}
+        </SuperProvenanceWidget>
+    </div>;
+}
+
+function ScalableWidgets({ provenanceMode = "interaction", idPrefix = "", provenances = {}, scalability }) {
     const latestValue = id => provenances[id]?.data.at(-1)?.value;
     const [checkboxSelection, setCheckboxSelection] = useState(() => latestValue("checkbox-group") ?? ["Chicken", "Beef"]);
     const [inputValue, setInputValue] = useState(() => latestValue("input-text") ?? "");
@@ -72,12 +136,15 @@ function ScalableWidgets({ provenanceMode = "interaction", idPrefix = "", proven
     });
 
     return (
-        <SuperProvenanceBoundary
+        <ScalableSuperBoundary
+            scalability={scalability}
+            provenances={provenances}
             id={`${idPrefix}superprovenance`}
             components={provenanceComponents.map(id => `${idPrefix}${id}`)}
         >
+            <ScalabilityContext.Provider value={scalability}>
             <div className="playground-grid">
-                <WidgetCard
+                <ScalableWidgetCard
                     id={`${idPrefix}checkbox-group`}
                     title="Checkbox Group"
                 >
@@ -92,9 +159,9 @@ function ScalableWidgets({ provenanceMode = "interaction", idPrefix = "", proven
                         dataLabel="Meat"
                         mode={provenanceMode}
                     />
-                </WidgetCard>
+                </ScalableWidgetCard>
 
-                <WidgetCard id={`${idPrefix}input-text`} title="Input Text">
+                <ScalableWidgetCard id={`${idPrefix}input-text`} title="Input Text">
                     <InputText
                         id={`${idPrefix}input-text`}
                         provenance={provenances["input-text"]}
@@ -104,9 +171,9 @@ function ScalableWidgets({ provenanceMode = "interaction", idPrefix = "", proven
                         dataLabel="Search"
                         mode={provenanceMode}
                     />
-                </WidgetCard>
+                </ScalableWidgetCard>
 
-                <WidgetCard
+                <ScalableWidgetCard
                     id={`${idPrefix}radiobutton-group`}
                     title="Radiobutton Group"
                 >
@@ -121,9 +188,9 @@ function ScalableWidgets({ provenanceMode = "interaction", idPrefix = "", proven
                         dataLabel="Pizza topping"
                         mode={provenanceMode}
                     />
-                </WidgetCard>
+                </ScalableWidgetCard>
 
-                <WidgetCard
+                <ScalableWidgetCard
                     id={`${idPrefix}single-slider`}
                     title="Single Slider"
                 >
@@ -136,9 +203,9 @@ function ScalableWidgets({ provenanceMode = "interaction", idPrefix = "", proven
                         dataLabel="Single value"
                         mode={provenanceMode}
                     />
-                </WidgetCard>
+                </ScalableWidgetCard>
 
-                <WidgetCard
+                <ScalableWidgetCard
                     id={`${idPrefix}single-select-dropdown`}
                     title="Single Select Dropdown"
                 >
@@ -155,9 +222,9 @@ function ScalableWidgets({ provenanceMode = "interaction", idPrefix = "", proven
                         dataLabel="City"
                         mode={provenanceMode}
                     />
-                </WidgetCard>
+                </ScalableWidgetCard>
 
-                <WidgetCard
+                <ScalableWidgetCard
                     id={`${idPrefix}multi-select-dropdown`}
                     title="Multi Select Dropdown"
                 >
@@ -174,9 +241,9 @@ function ScalableWidgets({ provenanceMode = "interaction", idPrefix = "", proven
                         dataLabel="Cities"
                         mode={provenanceMode}
                     />
-                </WidgetCard>
+                </ScalableWidgetCard>
 
-                <WidgetCard id={`${idPrefix}range-slider`} title="Range Slider">
+                <ScalableWidgetCard id={`${idPrefix}range-slider`} title="Range Slider">
                     <Rangeslider
                         id={`${idPrefix}range-slider`}
                         provenance={provenances["range-slider"]}
@@ -186,160 +253,23 @@ function ScalableWidgets({ provenanceMode = "interaction", idPrefix = "", proven
                         dataLabel="Range"
                         mode={provenanceMode}
                     />
-                </WidgetCard>
+                </ScalableWidgetCard>
             </div>
-        </SuperProvenanceBoundary>
-    );
-}
-
-function Field({ label, children }) {
-    return (
-        <label className="scalable-playground-page__field">
-            <span className="scalable-playground-page__field-label">{label}</span>
-            {children}
-        </label>
-    );
-}
-
-function NumberField({ label, value, min = 1, max, step = 1 }) {
-    return (
-        <Field label={label}>
-            <input type="number" defaultValue={value} min={min} max={max} step={step} />
-        </Field>
-    );
-}
-
-function TriggerFields({ automatic = false }) {
-    const [trigger, setTrigger] = useState("interaction");
-    const [thresholdMode, setThresholdMode] = useState("auto");
-    return (
-        <div className="scalable-playground-page__parameter-branch">
-            <Field label="Trigger">
-                <select value={trigger} onChange={event => setTrigger(event.target.value)}>
-                    <option value="interaction">Interaction count</option>
-                    <option value="time">Elapsed time</option>
-                </select>
-            </Field>
-            {automatic && (
-                <Field label="Threshold">
-                    <select value={thresholdMode} onChange={event => setThresholdMode(event.target.value)}>
-                        <option value="auto">Auto · based on widget width</option>
-                        <option value="manual">Custom threshold</option>
-                    </select>
-                </Field>
-            )}
-            {(!automatic || thresholdMode === "manual") && (
-                <NumberField key={trigger} label={trigger === "time" ? "Threshold · seconds" : "Threshold · interactions"} value={trigger === "time" ? 3600 : 50} />
-            )}
-        </div>
-    );
-}
-
-function SmoothingFields({ temporal }) {
-    const [method, setMethod] = useState("savgol");
-    return (
-        <div className="scalable-playground-page__parameter-branch">
-            <Field label="Smoothing method">
-                <select value={method} onChange={event => setMethod(event.target.value)}>
-                    <option value="savgol">Savitzky–Golay</option>
-                    <option value="gaussian">Gaussian</option>
-                    <option value="bspline">B-spline</option>
-                </select>
-            </Field>
-            <div className="scalable-playground-page__field-pair" key={method}>
-                {method === "savgol" && <>
-                    <NumberField label="Window size" value={5} min={3} step={2} />
-                    <NumberField label="Degree" value={3} />
-                </>}
-                {method === "gaussian" && <>
-                    <NumberField label="Sigma" value={2} step={0.1} min={0.1} />
-                    <NumberField label="Truncate" value={3} step={0.1} min={0.1} />
-                </>}
-                {method === "bspline" && <>
-                    <NumberField label="Degree" value={3} max={5} />
-                    <NumberField label="Strength" value={0.5} min={0} max={1} step={0.1} />
-                    <NumberField label="Knot spacing" value={10} />
-                </>}
-            </div>
-            <TriggerFields />
-            {temporal && <NumberField label="Track blur · %" value={1.2} min={0} step={0.1} />}
-        </div>
-    );
-}
-
-function ZoomFields() {
-    const [visibility, setVisibility] = useState("all-active");
-    const [autoZoom, setAutoZoom] = useState(false);
-    return (
-        <div className="scalable-playground-page__parameter-branch">
-            <fieldset className="scalable-playground-page__checkboxes">
-                <legend>Zoom dimensions</legend>
-                <label><input type="checkbox" defaultChecked /> Interactions</label>
-                <label><input type="checkbox" defaultChecked /> Values</label>
-                <label><input type="checkbox" defaultChecked /> Interactions + values</label>
-            </fieldset>
-            <Field label="Tool visibility">
-                <select value={visibility} onChange={event => setVisibility(event.target.value)}>
-                    <option value="all-active">Always visible</option>
-                    <option value="after-trigger">After trigger</option>
-                    <option value="off">Off</option>
-                </select>
-            </Field>
-            {visibility !== "off" && <label className="scalable-playground-page__check-row">
-                <input type="checkbox" checked={autoZoom} onChange={event => setAutoZoom(event.target.checked)} />
-                Automatically zoom on trigger
-            </label>}
-            {visibility !== "off" && (visibility === "after-trigger" || autoZoom) && <TriggerFields />}
-        </div>
-    );
-}
-
-function SettingsSection({ title, children }) {
-    return (
-        <details className="scalable-playground-page__section">
-            <summary>{title}</summary>
-            <div className="scalable-playground-page__section-body">{children}</div>
-        </details>
-    );
-}
-
-function ViewSettings({ temporal = false }) {
-    const [strategy, setStrategy] = useState(temporal ? "zoom_in" : "none");
-    return (
-        <SettingsSection title={temporal ? "Temporal View" : "Aggregate View"}>
-            <Field label="Strategy">
-                <select value={strategy} onChange={event => setStrategy(event.target.value)}>
-                    <option value="none">None</option>
-                    {temporal && <option value="zoom_in">Zoom In</option>}
-                    <option value="clipping">Clipping</option>
-                    <option value="smoothing">Smoothing</option>
-                </select>
-            </Field>
-            {strategy === "clipping" && <TriggerFields automatic />}
-            {strategy === "smoothing" && <SmoothingFields temporal={temporal} />}
-            {strategy === "zoom_in" && <ZoomFields />}
-        </SettingsSection>
-    );
-}
-
-function WindowSettings() {
-    const [enabled, setEnabled] = useState(false);
-    return (
-        <SettingsSection title="Aggregate Window">
-            <div className="scalable-playground-page__toggle-row">
-                <span>Enable window</span>
-                <button className="scalable-playground-page__switch" type="button" role="switch" aria-label="Enable aggregate window" aria-checked={enabled} onClick={() => setEnabled(!enabled)}><span /></button>
-            </div>
-            {enabled && <div className="scalable-playground-page__field-pair scalable-playground-page__parameter-branch">
-                <NumberField label="Window size" value={100} max={100} />
-                <NumberField label="Window start" value={0} min={0} max={99} />
-            </div>}
-        </SettingsSection>
+            </ScalabilityContext.Provider>
+        </ScalableSuperBoundary>
     );
 }
 
 export default function ScalablePlaygroundPage() {
     const [mode, setMode] = useState("interaction");
+    const [settings, setSettings] = useState(createScalabilitySettings);
+    const [scalability, setScalability] = useState(() => buildScalability(createScalabilitySettings()).scalability);
+    const { errors } = buildScalability(settings);
+    const changeSettings = next => {
+        setSettings(next);
+        const result = buildScalability(next);
+        if (!result.errors.length) setScalability(result.scalability);
+    };
     const [interactions, setInteractions] = useState(0);
     const [simulation, setSimulation] = useState(() => createSimulatedProvenance(0));
     const [loading, setLoading] = useState(false);
@@ -377,12 +307,13 @@ export default function ScalablePlaygroundPage() {
 
     const widgets = useMemo(() => (
         <ScalableWidgets
+            scalability={scalability}
             key={simulation.count}
             provenanceMode={mode}
             idPrefix="scalable-"
             provenances={simulation.provenances}
         />
-    ), [mode, simulation]);
+    ), [mode, simulation, scalability]);
 
     return (
         <section className="case-study-page scalable-playground-page">
@@ -434,9 +365,7 @@ export default function ScalablePlaygroundPage() {
                             />
                             <div className="scalable-playground-page__range-labels"><span>0</span><span>5,000</span></div>
                         </div>
-                        <ViewSettings />
-                        <WindowSettings />
-                        <ViewSettings temporal />
+                        <ScalablePlaygroundSettings value={settings} onChange={changeSettings} errors={errors} />
                     </div>
                 </aside>
                 <section className="case-study-visualization" aria-label="Widget playground">

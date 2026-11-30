@@ -1,0 +1,82 @@
+function Field({ label, children }) {
+    return <label className="scalable-playground-page__field"><span className="scalable-playground-page__field-label">{label}</span>{children}</label>;
+}
+
+function NumberField({ label, value, onChange, min = 1, max, step = 1 }) {
+    return <Field label={label}><input type="number" value={Number.isFinite(value) ? value : ""} onChange={event => onChange(event.target.valueAsNumber)} min={min} max={max} step={step} /></Field>;
+}
+
+function TriggerFields({ value, onChange, automatic = false }) {
+    return <div className="scalable-playground-page__parameter-branch">
+        <Field label="Trigger"><select value={value.type} onChange={event => onChange({ ...value, type: event.target.value })}>
+            <option value="interaction">Interaction count</option><option value="time">Elapsed time</option>
+        </select></Field>
+        {automatic && <Field label="Threshold"><select value={value.automatic ? "auto" : "manual"} onChange={event => onChange({ ...value, automatic: event.target.value === "auto" })}>
+            <option value="auto">Auto · based on widget width</option><option value="manual">Custom threshold</option>
+        </select></Field>}
+        {(!automatic || !value.automatic) && <NumberField label={value.type === "time" ? "Threshold · seconds" : "Threshold · interactions"} value={value[value.type]} onChange={number => onChange({ ...value, [value.type]: number })} />}
+    </div>;
+}
+
+function SmoothingFields({ value, onChange, temporal }) {
+    const options = value[value.method];
+    const number = (key, label, constraints = {}) => <NumberField key={key} label={label} value={options[key]} onChange={number => onChange({ ...value, [value.method]: { ...options, [key]: number } })} {...constraints} />;
+    return <div className="scalable-playground-page__parameter-branch">
+        <Field label="Smoothing method"><select value={value.method} onChange={event => onChange({ ...value, method: event.target.value })}>
+            <option value="savgol">Savitzky–Golay</option><option value="gaussian">Gaussian</option><option value="bspline">B-spline</option>
+        </select></Field>
+        <div className="scalable-playground-page__field-pair">
+            {value.method === "savgol" && <>{number("window_size", "Window size", { min: 3, step: 2 })}{number("degree", "Degree", { max: options.window_size - 1 })}</>}
+            {value.method === "gaussian" && <>{number("sigma", "Sigma", { min: 0.1, step: 0.1 })}{number("truncate", "Truncate", { min: 0.1, step: 0.1 })}</>}
+            {value.method === "bspline" && <>{number("degree", "Degree", { max: 5 })}{number("smoothing_factor", "Strength", { min: 0, max: 1, step: 0.1 })}{number("knot_spacing", "Knot spacing", { min: 0.1, step: 0.1 })}</>}
+        </div>
+        <TriggerFields value={value.trigger} onChange={trigger => onChange({ ...value, trigger })} />
+        {temporal && <NumberField label="Track blur · %" value={value.blur_radius} min={0} step={0.1} onChange={blur_radius => onChange({ ...value, blur_radius })} />}
+    </div>;
+}
+
+function ZoomFields({ value, onChange }) {
+    return <div className="scalable-playground-page__parameter-branch">
+        <fieldset className="scalable-playground-page__checkboxes"><legend>Zoom dimensions</legend>
+            {[["interactions", "Interactions"], ["values", "Values"], ["interactions-values", "Interactions + values"]].map(([mode, label]) => <label key={mode}>
+                <input type="checkbox" checked={value.modes.includes(mode)} onChange={event => onChange({ ...value, modes: event.target.checked ? [...value.modes, mode] : value.modes.filter(item => item !== mode) })} /> {label}
+            </label>)}
+        </fieldset>
+        <Field label="Tool visibility"><select value={value.visibility} onChange={event => onChange({ ...value, visibility: event.target.value })}>
+            <option value="all-active">Always visible</option><option value="after-trigger">After trigger</option><option value="off">Off</option>
+        </select></Field>
+        {value.visibility !== "off" && <label className="scalable-playground-page__check-row"><input type="checkbox" checked={value.auto_zoom} onChange={event => onChange({ ...value, auto_zoom: event.target.checked })} /> Automatically zoom on trigger</label>}
+        {value.visibility !== "off" && (value.visibility === "after-trigger" || value.auto_zoom) && <TriggerFields value={value.trigger} onChange={trigger => onChange({ ...value, trigger })} />}
+    </div>;
+}
+
+function SettingsSection({ title, children }) {
+    return <details className="scalable-playground-page__section"><summary>{title}</summary><div className="scalable-playground-page__section-body">{children}</div></details>;
+}
+
+function ViewSettings({ value, onChange, temporal = false }) {
+    return <SettingsSection title={temporal ? "Temporal View" : "Aggregate View"}>
+        <Field label="Strategy"><select value={value.strategy} onChange={event => onChange({ ...value, strategy: event.target.value })}>
+            <option value="none">None</option>{temporal && <option value="zoom_in">Zoom In</option>}<option value="clipping">Clipping</option><option value="smoothing">Smoothing</option>
+        </select></Field>
+        {value.strategy === "clipping" && <TriggerFields automatic value={value.clipping} onChange={clipping => onChange({ ...value, clipping })} />}
+        {value.strategy === "smoothing" && <SmoothingFields temporal={temporal} value={value.smoothing} onChange={smoothing => onChange({ ...value, smoothing })} />}
+        {value.strategy === "zoom_in" && <ZoomFields value={value.zoom} onChange={zoom => onChange({ ...value, zoom })} />}
+    </SettingsSection>;
+}
+
+export default function ScalablePlaygroundSettings({ value, onChange, errors }) {
+    const window = value.window;
+    return <>
+        <ViewSettings value={value.aggregate} onChange={aggregate => onChange({ ...value, aggregate })} />
+        <SettingsSection title="Aggregate Window">
+            <div className="scalable-playground-page__toggle-row"><span>Enable window</span><button className="scalable-playground-page__switch" type="button" role="switch" aria-label="Enable aggregate window" aria-checked={window.enabled} onClick={() => onChange({ ...value, window: { ...window, enabled: !window.enabled } })}><span /></button></div>
+            {window.enabled && <div className="scalable-playground-page__field-pair scalable-playground-page__parameter-branch">
+                <NumberField label="Window size" value={window.window_size} max={100} onChange={window_size => onChange({ ...value, window: { ...window, window_size } })} />
+                <NumberField label="Window start" value={window.window_start} min={0} max={100 - window.window_size} onChange={window_start => onChange({ ...value, window: { ...window, window_start } })} />
+            </div>}
+        </SettingsSection>
+        <ViewSettings temporal value={value.temporal} onChange={temporal => onChange({ ...value, temporal })} />
+        {errors.length > 0 && <div role="alert">{errors.map(error => <div key={error}>{error}</div>)}</div>}
+    </>;
+}
