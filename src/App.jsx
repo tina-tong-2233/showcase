@@ -11,6 +11,7 @@ import DynamicQueryWidgetsPage from "./pages/DynamicQueryWidgetsPage";
 import HomePage from "./pages/HomePage";
 import PhosphorObjectsPage from "./pages/PhosphorObjectsPage";
 import PlaygroundPage from "./pages/PlaygroundPage";
+import ScalablePlaygroundPage from "./pages/ScalablePlaygroundPage";
 import ScentedWidgetsPage from "./pages/ScentedWidgetsPage";
 import VegaIntegrationPage from "./pages/VegaIntegrationPage";
 import VisualizationToWidgetsPage from "./pages/VisualizationToWidgetsPage";
@@ -22,6 +23,7 @@ export default function App() {
             <Routes>
                 <Route element={<AppLayout />}>
                     <Route index element={<HomePage />} />
+                    <Route path="scalable-playground" element={<ScalablePlaygroundPage />} />
                     <Route path="playground" element={<PlaygroundPage />} />
                     <Route
                         path="scented-widgets"
