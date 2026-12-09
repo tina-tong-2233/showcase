@@ -59,7 +59,7 @@ function SettingsSection({ title, children }) {
 function ViewSettings({ value, onChange, mode, temporal = false }) {
     return <SettingsSection title={temporal ? "Temporal View" : "Aggregate View"}>
         <Field label="Strategy"><select value={value.strategy} onChange={event => onChange({ ...value, strategy: event.target.value })}>
-            <option value="none">None</option>{temporal && <option value="zoom_in">Zoom In</option>}<option value="clipping">Clipping</option><option value="smoothing">Smoothing</option>
+            <option value="none">None</option>{temporal && <option value="zoom_in">Zoom In</option>}<option value="clipping">Clipping</option><option value="smoothing">Smoothing</option><option value="blur">Blur</option>
         </select></Field>
         {value.strategy === "clipping" && <TriggerFields
             automatic
@@ -70,6 +70,15 @@ function ViewSettings({ value, onChange, mode, temporal = false }) {
             })}
         />}
         {value.strategy === "smoothing" && <SmoothingFields temporal={temporal} value={value.smoothing} onChange={smoothing => onChange({ ...value, smoothing })} />}
+        {value.strategy === "blur" && <div className="scalable-playground-page__parameter-branch">
+            <NumberField
+                label={temporal ? "Merge threshold" : "Bin width"}
+                min={temporal ? 1 : 0}
+                step={temporal ? 1 : "any"}
+                value={value.blur}
+                onChange={blur => onChange({ ...value, blur })}
+            />
+        </div>}
         {value.strategy === "zoom_in" && <ZoomFields value={value.zoom} onChange={zoom => onChange({ ...value, zoom })} />}
     </SettingsSection>;
 }

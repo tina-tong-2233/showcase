@@ -1,8 +1,9 @@
 const thresholdDefaults = () => ({ automatic: true, interaction: 50, time: 3600 });
 const triggerDefaults = () => ({ type: "interaction", ...thresholdDefaults() });
 
-const viewDefaults = strategy => ({
+const viewDefaults = (strategy, blur) => ({
     strategy,
+    blur,
     clipping: { ...thresholdDefaults(), typeByMode: {} },
     smoothing: {
         method: "savgol",
@@ -21,8 +22,8 @@ const viewDefaults = strategy => ({
 });
 
 export const createScalabilitySettings = () => ({
-    aggregate: viewDefaults("none"),
-    temporal: viewDefaults("zoom_in"),
+    aggregate: viewDefaults("none", 5),
+    temporal: viewDefaults("zoom_in", 3),
     window: { enabled: true, window_size: 50, window_start: 0 },
 });
 
@@ -46,6 +47,12 @@ export function buildScalability(settings, mode = "interaction") {
             const customThreshold = !clipping.automatic && validTrigger(clipping);
             if (!clipping.automatic && !customThreshold) errors.push(title + ": threshold must be a positive integer.");
             result.clipping_options = { trigger: customThreshold ? threshold(clipping) : { type: clipping.type } };
+        }
+        if (view.strategy === "blur") {
+            const value = view.blur;
+            if (temporal && !integer(value)) errors.push(title + ": merge threshold must be a positive integer.");
+            if (!temporal && !(Number.isFinite(value) && value >= 0)) errors.push(title + ": bin width must be zero or greater.");
+            result.blur_options = temporal ? { threshold: value } : { blur: value };
         }
         if (view.strategy === "smoothing") {
             const smoothing = view.smoothing;
@@ -90,6 +97,10 @@ export const isSlider = id => ["single-slider", "range-slider"].includes(id);
 
 export function supportsStrategy(id, view, strategy) {
     if (strategy === "none") return true;
+    if (strategy === "blur") {
+        return (id === "single-slider" && view === "aggregate_view") ||
+            (id === "checkbox-group" && view === "temporal_view");
+    }
     if (id === "superprovenance") return view === "temporal_view" && strategy === "zoom_in";
     if (isSlider(id)) return view === "temporal_view" || strategy !== "zoom_in";
     if (view === "aggregate_view") return strategy === "clipping";
@@ -100,7 +111,8 @@ export function effectiveScalability(id, scalability) {
     return Object.fromEntries(["aggregate_view", "temporal_view"].map(view => {
         const selected = scalability[view];
         const result = supportsStrategy(id, view, selected.strategy) ? { ...selected } : { strategy: "none" };
-        if (!isSlider(id)) delete result.window_options;
+        if (isSlider(id) && selected.window_options) result.window_options = selected.window_options;
+        else delete result.window_options;
         if (result.zoom_in_options && !isSlider(id)) result.zoom_in_options = { ...result.zoom_in_options, modes: ["interactions"] };
         if (result.smoothing_options && !isSlider(id)) result.smoothing_options = { blur_radius: result.smoothing_options.blur_radius };
         return [view, result];
