@@ -1,8 +1,9 @@
-const triggerDefaults = () => ({ type: "interaction", automatic: true, interaction: 50, time: 3600 });
+const thresholdDefaults = () => ({ automatic: true, interaction: 50, time: 3600 });
+const triggerDefaults = () => ({ type: "interaction", ...thresholdDefaults() });
 
 const viewDefaults = strategy => ({
     strategy,
-    clipping: triggerDefaults(),
+    clipping: { ...thresholdDefaults(), typeByMode: {} },
     smoothing: {
         method: "savgol",
         savgol: { window_size: 5, degree: 3 },
@@ -22,7 +23,7 @@ const viewDefaults = strategy => ({
 export const createScalabilitySettings = () => ({
     aggregate: viewDefaults("none"),
     temporal: viewDefaults("zoom_in"),
-    window: { enabled: false, window_size: 100, window_start: 0 },
+    window: { enabled: true, window_size: 50, window_start: 0 },
 });
 
 const positive = value => Number.isFinite(value) && value > 0;
@@ -30,14 +31,21 @@ const integer = value => Number.isInteger(value) && value > 0;
 const validTrigger = trigger => integer(trigger[trigger.type]);
 const threshold = trigger => ({ type: trigger.type, threshold: trigger[trigger.type] });
 
-export function buildScalability(settings) {
+export const clippingTriggerForMode = (clipping, mode) => ({
+    ...clipping,
+    type: clipping.typeByMode[mode] ?? mode,
+});
+
+export function buildScalability(settings, mode = "interaction") {
     const errors = [];
     const buildView = (view, temporal) => {
         const result = { strategy: view.strategy };
         const title = temporal ? "Temporal View" : "Aggregate View";
         if (view.strategy === "clipping") {
-            if (!view.clipping.automatic && !validTrigger(view.clipping)) errors.push(title + ": threshold must be a positive integer.");
-            result.clipping_options = { trigger: view.clipping.automatic ? { type: view.clipping.type } : threshold(view.clipping) };
+            const clipping = clippingTriggerForMode(view.clipping, mode);
+            const customThreshold = !clipping.automatic && validTrigger(clipping);
+            if (!clipping.automatic && !customThreshold) errors.push(title + ": threshold must be a positive integer.");
+            result.clipping_options = { trigger: customThreshold ? threshold(clipping) : { type: clipping.type } };
         }
         if (view.strategy === "smoothing") {
             const smoothing = view.smoothing;

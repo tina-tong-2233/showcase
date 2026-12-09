@@ -263,12 +263,17 @@ function ScalableWidgets({ provenanceMode = "interaction", idPrefix = "", proven
 export default function ScalablePlaygroundPage() {
     const [mode, setMode] = useState("interaction");
     const [settings, setSettings] = useState(createScalabilitySettings);
-    const [scalability, setScalability] = useState(() => buildScalability(createScalabilitySettings()).scalability);
-    const { errors } = buildScalability(settings);
+    const [appliedSettings, setAppliedSettings] = useState(settings);
+    const { errors } = buildScalability(settings, mode);
+    const scalability = useMemo(() => buildScalability(appliedSettings, mode).scalability, [appliedSettings, mode]);
     const changeSettings = next => {
         setSettings(next);
-        const result = buildScalability(next);
-        if (!result.errors.length) setScalability(result.scalability);
+        if (!buildScalability(next, mode).errors.length) setAppliedSettings(next);
+    };
+    const toggleMode = () => {
+        const nextMode = mode === "time" ? "interaction" : "time";
+        setMode(nextMode);
+        if (!buildScalability(settings, nextMode).errors.length) setAppliedSettings(settings);
     };
     const [interactions, setInteractions] = useState(0);
     const [simulation, setSimulation] = useState(() => createSimulatedProvenance(0));
@@ -331,7 +336,7 @@ export default function ScalablePlaygroundPage() {
                                     role="switch"
                                     aria-label="Time recording mode"
                                     aria-checked={mode === "time"}
-                                    onClick={() => setMode(mode === "time" ? "interaction" : "time")}
+                                    onClick={toggleMode}
                                 ><span /></button>
                                 <span>Time</span>
                             </div>
@@ -365,7 +370,7 @@ export default function ScalablePlaygroundPage() {
                             />
                             <div className="scalable-playground-page__range-labels"><span>0</span><span>5,000</span></div>
                         </div>
-                        <ScalablePlaygroundSettings value={settings} onChange={changeSettings} errors={errors} />
+                        <ScalablePlaygroundSettings value={settings} onChange={changeSettings} errors={errors} mode={mode} />
                     </div>
                 </aside>
                 <section className="case-study-visualization" aria-label="Widget playground">

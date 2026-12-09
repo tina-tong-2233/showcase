@@ -363,6 +363,8 @@ textarea {
 
 .scalable-playground-page__parameter-branch {
     margin-top: 1rem;
+    padding-inline-start: 0.75rem;
+    border-inline-start: 1px solid #e1e4e6;
 }
 
 .scalable-playground-page__field-pair {

@@ -1,3 +1,5 @@
+import { clippingTriggerForMode } from "./scalablePlaygroundScalability";
+
 function Field({ label, children }) {
     return <label className="scalable-playground-page__field"><span className="scalable-playground-page__field-label">{label}</span>{children}</label>;
 }
@@ -54,21 +56,28 @@ function SettingsSection({ title, children }) {
     return <details className="scalable-playground-page__section"><summary>{title}</summary><div className="scalable-playground-page__section-body">{children}</div></details>;
 }
 
-function ViewSettings({ value, onChange, temporal = false }) {
+function ViewSettings({ value, onChange, mode, temporal = false }) {
     return <SettingsSection title={temporal ? "Temporal View" : "Aggregate View"}>
         <Field label="Strategy"><select value={value.strategy} onChange={event => onChange({ ...value, strategy: event.target.value })}>
             <option value="none">None</option>{temporal && <option value="zoom_in">Zoom In</option>}<option value="clipping">Clipping</option><option value="smoothing">Smoothing</option>
         </select></Field>
-        {value.strategy === "clipping" && <TriggerFields automatic value={value.clipping} onChange={clipping => onChange({ ...value, clipping })} />}
+        {value.strategy === "clipping" && <TriggerFields
+            automatic
+            value={clippingTriggerForMode(value.clipping, mode)}
+            onChange={({ type, ...clipping }) => onChange({
+                ...value,
+                clipping: { ...clipping, typeByMode: { ...clipping.typeByMode, [mode]: type } },
+            })}
+        />}
         {value.strategy === "smoothing" && <SmoothingFields temporal={temporal} value={value.smoothing} onChange={smoothing => onChange({ ...value, smoothing })} />}
         {value.strategy === "zoom_in" && <ZoomFields value={value.zoom} onChange={zoom => onChange({ ...value, zoom })} />}
     </SettingsSection>;
 }
 
-export default function ScalablePlaygroundSettings({ value, onChange, errors }) {
+export default function ScalablePlaygroundSettings({ value, onChange, errors, mode }) {
     const window = value.window;
     return <>
-        <ViewSettings value={value.aggregate} onChange={aggregate => onChange({ ...value, aggregate })} />
+        <ViewSettings mode={mode} value={value.aggregate} onChange={aggregate => onChange({ ...value, aggregate })} />
         <SettingsSection title="Aggregate Window">
             <div className="scalable-playground-page__toggle-row"><span>Enable window</span><button className="scalable-playground-page__switch" type="button" role="switch" aria-label="Enable aggregate window" aria-checked={window.enabled} onClick={() => onChange({ ...value, window: { ...window, enabled: !window.enabled } })}><span /></button></div>
             {window.enabled && <div className="scalable-playground-page__field-pair scalable-playground-page__parameter-branch">
@@ -76,7 +85,7 @@ export default function ScalablePlaygroundSettings({ value, onChange, errors }) 
                 <NumberField label="Window start" value={window.window_start} min={0} max={100 - window.window_size} onChange={window_start => onChange({ ...value, window: { ...window, window_start } })} />
             </div>}
         </SettingsSection>
-        <ViewSettings temporal value={value.temporal} onChange={temporal => onChange({ ...value, temporal })} />
+        <ViewSettings temporal mode={mode} value={value.temporal} onChange={temporal => onChange({ ...value, temporal })} />
         {errors.length > 0 && <div role="alert">{errors.map(error => <div key={error}>{error}</div>)}</div>}
     </>;
 }
