@@ -98,8 +98,7 @@ export const isSlider = id => ["single-slider", "range-slider"].includes(id);
 export function supportsStrategy(id, view, strategy) {
     if (strategy === "none") return true;
     if (strategy === "blur") {
-        return id === "input-text" ||
-            (id === "single-slider" && view === "aggregate_view") ||
+        return (view === "aggregate_view" && (id === "input-text" || id === "single-slider")) ||
             (id === "checkbox-group" && view === "temporal_view");
     }
     if (id === "superprovenance") return view === "temporal_view" && strategy === "zoom_in";
