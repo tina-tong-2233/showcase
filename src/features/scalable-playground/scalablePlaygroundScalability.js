@@ -50,7 +50,7 @@ export function buildScalability(settings, mode = "interaction") {
         }
         if (view.strategy === "blur") {
             const value = view.blur;
-            if (temporal && !integer(value)) errors.push(title + ": merge threshold must be a positive integer.");
+            if (temporal && !integer(value)) errors.push(title + ": bin width must be a positive integer.");
             if (!temporal && !(Number.isFinite(value) && value >= 0)) errors.push(title + ": bin width must be zero or greater.");
             result.blur_options = temporal ? { threshold: value } : { blur: value };
         }
