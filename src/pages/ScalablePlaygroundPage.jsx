@@ -317,7 +317,7 @@ export default function ScalablePlaygroundPage() {
 
     return (
         <section className="case-study-page scalable-playground-page">
-            <h1>Scalable Playground</h1>
+            <h1>Playground: Scalability</h1>
             <div className="case-study-layout">
                 <aside className="case-study-panel" aria-label="Scalability parameters">
                     <h2>Control Panel</h2>
