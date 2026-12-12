@@ -20,9 +20,8 @@ const viewDefaults = strategy => ({
 });
 
 export const createScalabilitySettings = () => ({
-    aggregate: viewDefaults("none"),
+    aggregate: { ...viewDefaults("none"), window: { window_size: 100, window_start: 0 } },
     temporal: viewDefaults("zoom_in"),
-    window: { enabled: false, window_size: 100, window_start: 0 },
 });
 
 const positive = value => Number.isFinite(value) && value > 0;
@@ -35,6 +34,11 @@ export function buildScalability(settings) {
     const buildView = (view, temporal) => {
         const result = { strategy: view.strategy };
         const title = temporal ? "Temporal View" : "Aggregate View";
+        if (!temporal && view.strategy === "window") {
+            const window = view.window;
+            if (!integer(window.window_size) || window.window_size > 100 || !Number.isInteger(window.window_start) || window.window_start < 0 || window.window_start > 100 - window.window_size) errors.push("Aggregate Window: size must be 1–100 and start must be 0–(100 − size).");
+            result.window_options = { window_size: window.window_size, window_start: window.window_start };
+        }
         if (view.strategy === "clipping") {
             if (!view.clipping.automatic && !validTrigger(view.clipping)) errors.push(title + ": threshold must be a positive integer.");
             result.clipping_options = { trigger: view.clipping.automatic ? { type: view.clipping.type } : threshold(view.clipping) };
@@ -70,11 +74,6 @@ export function buildScalability(settings) {
         return result;
     };
     const scalability = { aggregate_view: buildView(settings.aggregate, false), temporal_view: buildView(settings.temporal, true) };
-    const window = settings.window;
-    if (window.enabled) {
-        if (!integer(window.window_size) || window.window_size > 100 || !Number.isInteger(window.window_start) || window.window_start < 0 || window.window_start > 100 - window.window_size) errors.push("Aggregate Window: size must be 1–100 and start must be 0–(100 − size).");
-        scalability.aggregate_view.window_options = { window_size: window.window_size, window_start: window.window_start };
-    }
     return { scalability, errors };
 }
 
@@ -82,6 +81,7 @@ export const isSlider = id => ["single-slider", "range-slider"].includes(id);
 
 export function supportsStrategy(id, view, strategy) {
     if (strategy === "none") return true;
+    if (strategy === "window") return view === "aggregate_view" && isSlider(id);
     if (id === "superprovenance") return view === "temporal_view" && strategy === "zoom_in";
     if (isSlider(id)) return view === "temporal_view" || strategy !== "zoom_in";
     if (view === "aggregate_view") return strategy === "clipping";
