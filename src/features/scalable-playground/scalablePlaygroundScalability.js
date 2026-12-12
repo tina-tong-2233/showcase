@@ -82,7 +82,7 @@ export const isSlider = id => ["single-slider", "range-slider"].includes(id);
 export function supportsStrategy(id, view, strategy) {
     if (strategy === "none") return true;
     if (strategy === "window") return view === "aggregate_view" && isSlider(id);
-    if (id === "superprovenance") return view === "temporal_view" && strategy === "zoom_in";
+    if (id === "superprovenance") return strategy === "clipping" || (view === "temporal_view" && ["zoom_in", "smoothing"].includes(strategy));
     if (isSlider(id)) return view === "temporal_view" || strategy !== "zoom_in";
     if (view === "aggregate_view") return strategy === "clipping";
     return strategy !== "smoothing" || id !== "input-text";
@@ -94,7 +94,7 @@ export function effectiveScalability(id, scalability) {
         const result = supportsStrategy(id, view, selected.strategy) ? { ...selected } : { strategy: "none" };
         if (!isSlider(id)) delete result.window_options;
         if (result.zoom_in_options && !isSlider(id)) result.zoom_in_options = { ...result.zoom_in_options, modes: ["interactions"] };
-        if (result.smoothing_options && !isSlider(id)) result.smoothing_options = { blur_radius: result.smoothing_options.blur_radius };
+        if (result.smoothing_options && !isSlider(id) && id !== "superprovenance") result.smoothing_options = { blur_radius: result.smoothing_options.blur_radius };
         return [view, result];
     }));
 }
