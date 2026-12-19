@@ -74,7 +74,7 @@ export function buildScalability(settings, mode = "interaction") {
         if (view.strategy === "zoom_in") {
             const zoom = view.zoom;
             if (!zoom.modes.length) errors.push(title + ": select at least one zoom dimension.");
-            const usesTrigger = zoom.visibility !== "off" && (zoom.visibility === "after-trigger" || zoom.auto_zoom);
+            const usesTrigger = zoom.visibility === "after-trigger" || zoom.auto_zoom;
             if (usesTrigger && !validTrigger(zoom.trigger)) errors.push(title + ": threshold must be a positive integer.");
             result.zoom_in_options = {
                 modes: [...zoom.modes],

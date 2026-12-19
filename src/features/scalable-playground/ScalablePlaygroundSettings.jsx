@@ -45,10 +45,11 @@ function ZoomFields({ value, onChange }) {
             </label>)}
         </fieldset>
         <Field label="Tool visibility"><select value={value.visibility} onChange={event => onChange({ ...value, visibility: event.target.value })}>
-            <option value="all-active">Always visible</option><option value="after-trigger">After trigger</option><option value="off">Off</option>
+            <option value="all-active">Always visible</option>
+            <option value="after-trigger">After trigger</option>
         </select></Field>
-        {value.visibility !== "off" && <label className="scalable-playground-page__check-row"><input type="checkbox" checked={value.auto_zoom} onChange={event => onChange({ ...value, auto_zoom: event.target.checked })} /> Automatically zoom on trigger</label>}
-        {value.visibility !== "off" && (value.visibility === "after-trigger" || value.auto_zoom) && <TriggerFields value={value.trigger} onChange={trigger => onChange({ ...value, trigger })} />}
+        <label className="scalable-playground-page__check-row"><input type="checkbox" checked={value.auto_zoom} onChange={event => onChange({ ...value, auto_zoom: event.target.checked })} /> Automatically zoom on trigger</label>
+        {(value.visibility === "after-trigger" || value.auto_zoom) && <TriggerFields value={value.trigger} onChange={trigger => onChange({ ...value, trigger })} />}
     </div>;
 }
 
