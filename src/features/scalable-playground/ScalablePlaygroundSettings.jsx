@@ -35,8 +35,9 @@ function SmoothingFields({ value, onChange, temporal }) {
     </div>;
 }
 
-function ZoomFields({ value, onChange }) {
+function ZoomFields({ value, onChange, temporal }) {
     return <div className="scalable-playground-page__parameter-branch">
+        {temporal && <label className="scalable-playground-page__check-row"><input type="checkbox" checked={value.cross_filtering} onChange={event => onChange({ ...value, cross_filtering: event.target.checked })} /> Enable cross filtering</label>}
         <fieldset className="scalable-playground-page__checkboxes"><legend>Zoom dimensions</legend>
             {[["interactions", "Interactions"], ["values", "Values"], ["interactions-values", "Interactions + values"]].map(([mode, label]) => <label key={mode}>
                 <input type="checkbox" checked={value.modes.includes(mode)} onChange={event => onChange({ ...value, modes: event.target.checked ? [...value.modes, mode] : value.modes.filter(item => item !== mode) })} /> {label}
@@ -67,7 +68,7 @@ function ViewSettings({ value, onChange, temporal = false }) {
         </div>}
         {value.strategy === "clipping" && <TriggerFields automatic value={value.clipping} onChange={clipping => onChange({ ...value, clipping })} />}
         {value.strategy === "smoothing" && <SmoothingFields temporal={temporal} value={value.smoothing} onChange={smoothing => onChange({ ...value, smoothing })} />}
-        {value.strategy === "zoom_in" && <ZoomFields value={value.zoom} onChange={zoom => onChange({ ...value, zoom })} />}
+        {value.strategy === "zoom_in" && <ZoomFields temporal={temporal} value={value.zoom} onChange={zoom => onChange({ ...value, zoom })} />}
     </SettingsSection>;
 }
 

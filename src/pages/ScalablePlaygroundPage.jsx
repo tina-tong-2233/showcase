@@ -4,6 +4,7 @@ import {
     CheckboxGroup,
     InputText,
     MultiSelectDropdown,
+    ProvenanceProvider,
     RadioGroup,
     Rangeslider,
     SingleSelectDropdown,
@@ -372,7 +373,9 @@ export default function ScalablePlaygroundPage() {
                     <h2>Super Provenance Widgets</h2>
                     <div className="case-study-visualization__canvas" aria-busy={loading}>
                         {loading && <div role="status">Loading…</div>}
-                        {widgets}
+                        <ProvenanceProvider linkedFocus={scalability.temporal_view.strategy === "zoom_in" && settings.temporal.zoom.cross_filtering}>
+                            {widgets}
+                        </ProvenanceProvider>
                     </div>
                 </section>
             </div>

@@ -15,6 +15,7 @@ const viewDefaults = strategy => ({
         modes: ["interactions", "values", "interactions-values"],
         visibility: "all-active",
         auto_zoom: false,
+        cross_filtering: true,
         trigger: triggerDefaults(),
     },
 });
