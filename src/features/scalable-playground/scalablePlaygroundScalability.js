@@ -1,9 +1,8 @@
 const thresholdDefaults = () => ({ automatic: true, interaction: 50, time: 3600 });
 const triggerDefaults = () => ({ type: "interaction", ...thresholdDefaults() });
 
-const viewDefaults = (strategy, blur) => ({
+const viewDefaults = strategy => ({
     strategy,
-    blur,
     clipping: { ...thresholdDefaults(), typeByMode: {} },
     smoothing: {
         method: "savgol",
@@ -22,9 +21,10 @@ const viewDefaults = (strategy, blur) => ({
 });
 
 export const createScalabilitySettings = () => ({
-    aggregate: viewDefaults("none", 5),
+    aggregate: { ...viewDefaults("none"), binWidth: 5 },
     temporal: {
-        ...viewDefaults("zoom_in", 3),
+        ...viewDefaults("zoom_in"),
+        binning: { auto: true, interaction: 17, time: 170, gap: 24 },
         text: { auto: true, mode: "scatter", zoom: false },
     },
     window: { enabled: true, window_size: 50, window_start: 0 },
@@ -51,11 +51,15 @@ export function buildScalability(settings, mode = "interaction") {
             if (!clipping.automatic && !customThreshold) errors.push(title + ": threshold must be a positive integer.");
             result.clipping_options = { trigger: customThreshold ? threshold(clipping) : { type: clipping.type } };
         }
-        if (view.strategy === "blur") {
-            const value = view.blur;
-            if (temporal && !integer(value)) errors.push(title + ": bin width must be a positive integer.");
-            if (!temporal && !(Number.isFinite(value) && value >= 0)) errors.push(title + ": bin width must be zero or greater.");
-            result.blur_options = temporal ? { threshold: value } : { blur: value };
+        if (temporal && view.strategy === "binning") {
+            const { auto, gap, [mode]: width } = view.binning;
+            if (!auto && !(mode === "time" ? positive(width) : integer(width))) errors.push(title + ": enter a positive bin width (whole interactions or seconds).");
+            if (!auto && !(Number.isFinite(gap) && gap >= 0)) errors.push(title + ": maximum gap must be zero or greater.");
+            result.binning_options = auto ? { auto_binning: true } : { auto_binning: false, bin_width: width, gap_px: gap };
+        } else if (view.strategy === "binning") {
+            const value = view.binWidth;
+            if (!(Number.isFinite(value) && value >= 0)) errors.push(title + ": bin width must be zero or greater.");
+            result.binning_options = { bin_width: value };
         }
         if (view.strategy === "smoothing") {
             const smoothing = view.smoothing;
@@ -106,10 +110,10 @@ export const isSlider = id => ["single-slider", "range-slider"].includes(id);
 
 export function supportsStrategy(id, view, strategy) {
     if (strategy === "none") return true;
-    if (strategy === "blur") {
-        return id === "input-text" ||
-            (id === "single-slider" && view === "aggregate_view") ||
-            (id === "checkbox-group" && view === "temporal_view");
+    if (strategy === "binning") {
+        return view === "temporal_view"
+            ? id === "single-select-dropdown" || id === "radiobutton-group"
+            : isSlider(id) || id === "input-text";
     }
     if (id === "superprovenance") return view === "temporal_view" && strategy === "zoom_in";
     if (isSlider(id)) return view === "temporal_view" || strategy !== "zoom_in";
@@ -123,6 +127,7 @@ export function effectiveScalability(id, scalability) {
         const result = supportsStrategy(id, view, selected.strategy) ? { ...selected } : { strategy: "none" };
         if (isSlider(id) && selected.window_options) result.window_options = selected.window_options;
         else delete result.window_options;
+        if (id === "input-text") delete result.binning_options;
         if (result.strategy === "smoothing" && view === "temporal_view") {
             if (id !== "input-text") delete result.zoom_in_options;
             const { text_mode, ...other } = result.smoothing_options;

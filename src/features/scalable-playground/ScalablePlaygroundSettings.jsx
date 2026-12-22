@@ -72,9 +72,11 @@ function SettingsSection({ title, children }) {
 }
 
 function ViewSettings({ value, onChange, mode, temporal = false }) {
+    const bin = value.binning;
+    const changeBin = patch => onChange({ ...value, binning: { ...bin, ...patch } });
     return <SettingsSection title={temporal ? "Temporal View" : "Aggregate View"}>
         <Field label="Strategy"><select value={value.strategy} onChange={event => onChange({ ...value, strategy: event.target.value })}>
-            <option value="none">None</option>{temporal && <option value="zoom_in">Zoom In</option>}<option value="clipping">Clipping</option><option value="smoothing">Smoothing</option><option value="blur">Blur</option>
+            <option value="none">None</option>{temporal && <option value="zoom_in">Zoom In</option>}<option value="clipping">Clipping</option><option value="smoothing">Smoothing</option><option value="binning">Binning</option>
         </select></Field>
         {value.strategy === "clipping" && <TriggerFields
             automatic
@@ -86,13 +88,23 @@ function ViewSettings({ value, onChange, mode, temporal = false }) {
         />}
         {value.strategy === "smoothing" && <SmoothingFields temporal={temporal} value={value.smoothing} onChange={smoothing => onChange({ ...value, smoothing })} />}
         {temporal && value.strategy === "smoothing" && <TextSmoothingFields value={value.text} onChange={text => onChange({ ...value, text })} />}
-        {value.strategy === "blur" && <div className="scalable-playground-page__parameter-branch">
+        {temporal && value.strategy === "binning" && <div className="scalable-playground-page__parameter-branch">
+            <label className="scalable-playground-page__check-row">
+                <input type="checkbox" checked={bin.auto} onChange={e => changeBin({ auto: e.target.checked })} />
+                Auto binning · largest gaps first
+            </label>
+            {!bin.auto && <>
+                <NumberField label={mode === "time" ? "Bin width · seconds" : "Bin width · interactions"} value={bin[mode]} onChange={width => changeBin({ [mode]: width })} />
+                <NumberField label="Maximum gap · px" min={0} value={bin.gap} onChange={gap => changeBin({ gap })} />
+            </>}
+        </div>}
+        {!temporal && value.strategy === "binning" && <div className="scalable-playground-page__parameter-branch">
             <NumberField
-                label={temporal ? `Bin width · ${mode === "time" ? "seconds" : "interactions"}` : "Bin width"}
-                min={temporal ? 1 : 0}
-                step={temporal ? 1 : "any"}
-                value={value.blur}
-                onChange={blur => onChange({ ...value, blur })}
+                label="Bin width"
+                min={0}
+                step="any"
+                value={value.binWidth}
+                onChange={binWidth => onChange({ ...value, binWidth })}
             />
         </div>}
         {value.strategy === "zoom_in" && <ZoomFields value={value.zoom} onChange={zoom => onChange({ ...value, zoom })} />}

@@ -21,6 +21,7 @@ export default defineConfig({
     resolve: {
         // Regex-exact so a bare name (e.g. `preact`) doesn't prefix-match its subpaths.
         alias: [
+            ...(process.env.PW_ROOT ? [{ find: /^provenance-widgets$/, replacement: path.resolve(process.env.PW_ROOT, 'dist/index.js') }] : []),
             { find: /^react$/, replacement: pre('preact/compat') },
             { find: /^react-dom$/, replacement: pre('preact/compat') },
             { find: /^react-dom\/client$/, replacement: pre('preact/compat/client.mjs') },
