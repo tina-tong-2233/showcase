@@ -23,7 +23,10 @@ const viewDefaults = (strategy, blur) => ({
 
 export const createScalabilitySettings = () => ({
     aggregate: viewDefaults("none", 5),
-    temporal: viewDefaults("zoom_in", 3),
+    temporal: {
+        ...viewDefaults("zoom_in", 3),
+        text: { auto: true, mode: "scatter", zoom: false },
+    },
     window: { enabled: true, window_size: 50, window_start: 0 },
 });
 
@@ -68,8 +71,14 @@ export function buildScalability(settings, mode = "interaction") {
             result.smoothing_options = {
                 method: { type: smoothing.method, options: { ...options } },
                 trigger: threshold(smoothing.trigger),
-                ...(temporal ? { blur_radius: smoothing.blur_radius } : {}),
+                ...(temporal ? {
+                    blur_radius: smoothing.blur_radius,
+                    text_mode: view.text.auto ? "auto" : view.text.mode,
+                } : {}),
             };
+        }
+        if (temporal && view.strategy === "smoothing" && view.text.zoom) {
+            result.zoom_in_options = { enabled: true };
         }
         if (view.strategy === "zoom_in") {
             const zoom = view.zoom;
@@ -105,7 +114,7 @@ export function supportsStrategy(id, view, strategy) {
     if (id === "superprovenance") return view === "temporal_view" && strategy === "zoom_in";
     if (isSlider(id)) return view === "temporal_view" || strategy !== "zoom_in";
     if (view === "aggregate_view") return strategy === "clipping";
-    return strategy !== "smoothing" || id !== "input-text";
+    return true;
 }
 
 export function effectiveScalability(id, scalability) {
@@ -114,8 +123,13 @@ export function effectiveScalability(id, scalability) {
         const result = supportsStrategy(id, view, selected.strategy) ? { ...selected } : { strategy: "none" };
         if (isSlider(id) && selected.window_options) result.window_options = selected.window_options;
         else delete result.window_options;
-        if (result.zoom_in_options && !isSlider(id)) result.zoom_in_options = { ...result.zoom_in_options, modes: ["interactions"] };
-        if (result.smoothing_options && !isSlider(id)) result.smoothing_options = { blur_radius: result.smoothing_options.blur_radius };
+        if (result.strategy === "smoothing" && view === "temporal_view") {
+            if (id !== "input-text") delete result.zoom_in_options;
+            const { text_mode, ...other } = result.smoothing_options;
+            result.smoothing_options = id === "input-text" ? { text_mode }
+                : isSlider(id) ? other : { blur_radius: other.blur_radius };
+        }
+        if (result.strategy === "zoom_in" && result.zoom_in_options && !isSlider(id)) result.zoom_in_options = { ...result.zoom_in_options, modes: ["interactions"] };
         return [view, result];
     }));
 }

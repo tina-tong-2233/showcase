@@ -37,6 +37,20 @@ function SmoothingFields({ value, onChange, temporal }) {
     </div>;
 }
 
+function TextSmoothingFields({ value, onChange }) {
+    return <fieldset className="scalable-playground-page__parameter-branch" style={{ borderBlock: 0, borderRight: 0, marginInline: 0 }}>
+        <legend>Input Text</legend>
+        <label className="scalable-playground-page__check-row"><input type="checkbox" checked={value.auto} onChange={event => onChange({ ...value, auto: event.target.checked })} /> Auto</label>
+        <Field label="Chart">
+            <select disabled={value.auto} value={value.auto ? "auto" : value.mode} onChange={event => onChange({ ...value, mode: event.target.value })}>
+                {value.auto && <option value="auto">Based on visible width</option>}
+                <option value="scatter">Scatter</option><option value="bar">Bar</option><option value="heatmap">Heatmap</option>
+            </select>
+        </Field>
+        <label className="scalable-playground-page__check-row"><input type="checkbox" checked={value.zoom} onChange={event => onChange({ ...value, zoom: event.target.checked })} /> Zoom In</label>
+    </fieldset>;
+}
+
 function ZoomFields({ value, onChange }) {
     return <div className="scalable-playground-page__parameter-branch">
         <fieldset className="scalable-playground-page__checkboxes"><legend>Zoom dimensions</legend>
@@ -71,6 +85,7 @@ function ViewSettings({ value, onChange, mode, temporal = false }) {
             })}
         />}
         {value.strategy === "smoothing" && <SmoothingFields temporal={temporal} value={value.smoothing} onChange={smoothing => onChange({ ...value, smoothing })} />}
+        {temporal && value.strategy === "smoothing" && <TextSmoothingFields value={value.text} onChange={text => onChange({ ...value, text })} />}
         {value.strategy === "blur" && <div className="scalable-playground-page__parameter-branch">
             <NumberField
                 label={temporal ? `Bin width · ${mode === "time" ? "seconds" : "interactions"}` : "Bin width"}
