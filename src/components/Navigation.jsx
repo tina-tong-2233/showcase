@@ -2,12 +2,12 @@ import { Link } from "react-router-dom";
 
 export const demos = [
     {
-        title: "Scalable Playground",
+        title: "Playground: Scalability",
         image: "scalable-playground.png",
         path: "/scalable-playground",
     },
     {
-        title: "Playground",
+        title: "Playground: Super+Provenance",
         image: "playground.png",
         path: "/playground",
     },

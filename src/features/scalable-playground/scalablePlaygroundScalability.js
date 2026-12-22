@@ -12,28 +12,31 @@ const viewDefaults = strategy => ({
         trigger: triggerDefaults(),
         blur_radius: 1.2,
     },
-    zoom: {
-        modes: ["interactions", "values", "interactions-values"],
-        visibility: "all-active",
-        auto_zoom: false,
-        trigger: triggerDefaults(),
-    },
 });
 
 export const createScalabilitySettings = () => ({
-    aggregate: { ...viewDefaults("none"), binWidth: 5 },
+    aggregate: { ...viewDefaults("none"), binWidth: 5, window: { window_size: 50, window_start: 0 } },
     temporal: {
         ...viewDefaults("zoom_in"),
         binning: { auto: true, interaction: 17, time: 170, gap: 24 },
         text: { auto: true, mode: "scatter", zoom: false },
+        zoom: {
+            modes: ["interactions", "values", "interactions-values"],
+            visibility: "always-shown",
+            auto_zoom: false,
+            cross_filtering: true,
+            trigger: triggerDefaults(),
+        },
     },
-    window: { enabled: true, window_size: 50, window_start: 0 },
 });
 
 const positive = value => Number.isFinite(value) && value > 0;
 const integer = value => Number.isInteger(value) && value > 0;
 const validTrigger = trigger => integer(trigger[trigger.type]);
 const threshold = trigger => ({ type: trigger.type, threshold: trigger[trigger.type] });
+
+// Auto-zoom can use the threshold even when the tools are visible from the start.
+export const zoomUsesThreshold = zoom => zoom.visibility !== "off" && (zoom.visibility === "after-threshold" || zoom.auto_zoom);
 
 export const clippingTriggerForMode = (clipping, mode) => ({
     ...clipping,
@@ -43,8 +46,16 @@ export const clippingTriggerForMode = (clipping, mode) => ({
 export function buildScalability(settings, mode = "interaction") {
     const errors = [];
     const buildView = (view, temporal) => {
+        if (temporal ? view.strategy === "window" : view.strategy === "zoom_in") return { strategy: "none" };
         const result = { strategy: view.strategy };
         const title = temporal ? "Temporal View" : "Aggregate View";
+        if (view.strategy === "window") {
+            const { window_size, window_start } = view.window;
+            if (!integer(window_size) || window_size > 100 || !Number.isInteger(window_start) || window_start < 0 || window_start > 100 - window_size) {
+                errors.push("Aggregate Window: size must be 1–100 and start must be 0–(100 − size).");
+            }
+            result.window_options = { window_size, window_start };
+        }
         if (view.strategy === "clipping") {
             const clipping = clippingTriggerForMode(view.clipping, mode);
             const customThreshold = !clipping.automatic && validTrigger(clipping);
@@ -53,7 +64,7 @@ export function buildScalability(settings, mode = "interaction") {
         }
         if (temporal && view.strategy === "binning") {
             const { auto, gap, [mode]: width } = view.binning;
-            if (!auto && !(mode === "time" ? positive(width) : integer(width))) errors.push(title + ": enter a positive bin width (whole interactions or seconds).");
+            if (!auto && width !== 0 && !(mode === "time" ? positive(width) : integer(width))) errors.push(title + ": enter a non-negative bin width (whole interactions or seconds).");
             if (!auto && !(Number.isFinite(gap) && gap >= 0)) errors.push(title + ": maximum gap must be zero or greater.");
             result.binning_options = auto ? { auto_binning: true } : { auto_binning: false, bin_width: width, gap_px: gap };
         } else if (view.strategy === "binning") {
@@ -86,8 +97,10 @@ export function buildScalability(settings, mode = "interaction") {
         }
         if (view.strategy === "zoom_in") {
             const zoom = view.zoom;
+            // The widget API uses "none" to disable the temporal zoom tools.
+            if (zoom.visibility === "off") return { strategy: "none" };
             if (!zoom.modes.length) errors.push(title + ": select at least one zoom dimension.");
-            const usesTrigger = zoom.visibility === "after-trigger" || zoom.auto_zoom;
+            const usesTrigger = zoomUsesThreshold(zoom);
             if (usesTrigger && !validTrigger(zoom.trigger)) errors.push(title + ": threshold must be a positive integer.");
             result.zoom_in_options = {
                 modes: [...zoom.modes],
@@ -98,11 +111,6 @@ export function buildScalability(settings, mode = "interaction") {
         return result;
     };
     const scalability = { aggregate_view: buildView(settings.aggregate, false), temporal_view: buildView(settings.temporal, true) };
-    const window = settings.window;
-    if (window.enabled) {
-        if (!integer(window.window_size) || window.window_size > 100 || !Number.isInteger(window.window_start) || window.window_start < 0 || window.window_start > 100 - window.window_size) errors.push("Aggregate Window: size must be 1–100 and start must be 0–(100 − size).");
-        scalability.aggregate_view.window_options = { window_size: window.window_size, window_start: window.window_start };
-    }
     return { scalability, errors };
 }
 
@@ -110,12 +118,13 @@ export const isSlider = id => ["single-slider", "range-slider"].includes(id);
 
 export function supportsStrategy(id, view, strategy) {
     if (strategy === "none") return true;
+    if (strategy === "window") return view === "aggregate_view" && isSlider(id);
     if (strategy === "binning") {
         return view === "temporal_view"
             ? id === "single-select-dropdown" || id === "radiobutton-group"
             : isSlider(id) || id === "input-text";
     }
-    if (id === "superprovenance") return view === "temporal_view" && strategy === "zoom_in";
+    if (id === "superprovenance") return strategy === "clipping" || strategy === "smoothing" || (view === "temporal_view" && strategy === "zoom_in");
     if (isSlider(id)) return view === "temporal_view" || strategy !== "zoom_in";
     if (view === "aggregate_view") return strategy === "clipping";
     return true;
@@ -125,14 +134,13 @@ export function effectiveScalability(id, scalability) {
     return Object.fromEntries(["aggregate_view", "temporal_view"].map(view => {
         const selected = scalability[view];
         const result = supportsStrategy(id, view, selected.strategy) ? { ...selected } : { strategy: "none" };
-        if (isSlider(id) && selected.window_options) result.window_options = selected.window_options;
-        else delete result.window_options;
+        if (result.strategy !== "window") delete result.window_options;
         if (id === "input-text") delete result.binning_options;
         if (result.strategy === "smoothing" && view === "temporal_view") {
             if (id !== "input-text") delete result.zoom_in_options;
             const { text_mode, ...other } = result.smoothing_options;
             result.smoothing_options = id === "input-text" ? { text_mode }
-                : isSlider(id) ? other : { blur_radius: other.blur_radius };
+                : isSlider(id) || id === "superprovenance" ? other : { blur_radius: other.blur_radius };
         }
         if (result.strategy === "zoom_in" && result.zoom_in_options && !isSlider(id)) result.zoom_in_options = { ...result.zoom_in_options, modes: ["interactions"] };
         return [view, result];

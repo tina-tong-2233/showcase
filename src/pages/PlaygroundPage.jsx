@@ -72,7 +72,7 @@ export default function PlaygroundPage() {
     return (
         <div className="playground-page">
             <header className="playground-page__header">
-                <h1>Playground</h1>
+                <h1>Playground: Super+Provenance</h1>
                 <div
                     className="playground-page__title-divider"
                     aria-hidden="true"
