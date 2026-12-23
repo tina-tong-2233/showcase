@@ -1,7 +1,19 @@
 const triggerDefaults = () => ({ type: "interaction", automatic: true, interaction: 50, time: 3600 });
+let nextEditorId = 0;
+const editorId = () => `scalability-${++nextEditorId}`;
 
-const viewDefaults = strategy => ({
+export const actionStrategies = temporal => temporal ? ["clipping", "smoothing", "zoom_in"] : ["clipping", "smoothing", "window"];
+
+export const createCondition = (type = "comparison") => ({
+    id: editorId(), type, metric: "interactions", operator: "gte", value: 50,
+    children: type === "comparison" ? [] : [createCondition()],
+});
+
+export const createRule = () => ({ id: editorId(), when: createCondition(), apply: [] });
+
+const actionDefaults = strategy => ({
     strategy,
+    window: { window_size: 100, window_start: 0 },
     clipping: triggerDefaults(),
     smoothing: {
         method: "savgol",
@@ -20,8 +32,12 @@ const viewDefaults = strategy => ({
     },
 });
 
+export const createScalabilityAction = strategy => ({ id: editorId(), ...actionDefaults(strategy) });
+
+const viewDefaults = strategy => ({ ...actionDefaults(strategy), composite: { rules: [], default: [] } });
+
 export const createScalabilitySettings = () => ({
-    aggregate: { ...viewDefaults("none"), window: { window_size: 100, window_start: 0 } },
+    aggregate: viewDefaults("none"),
     temporal: viewDefaults("zoom_in"),
 });
 
@@ -32,12 +48,20 @@ const threshold = trigger => ({ type: trigger.type, threshold: trigger[trigger.t
 
 export function buildScalability(settings) {
     const errors = [];
-    const buildView = (view, temporal) => {
+    const buildCondition = (condition, title) => {
+        if (condition.type === "all" || condition.type === "any") {
+            if (!condition.children.length) errors.push(title + ": condition group must not be empty.");
+            return { [condition.type]: condition.children.map((child, index) => buildCondition(child, `${title} / Condition ${index + 1}`)) };
+        }
+        if (condition.type !== "comparison" || !["interactions", "time"].includes(condition.metric) || !["lt", "lte", "gt", "gte", "eq"].includes(condition.operator)) errors.push(title + ": invalid comparison.");
+        if (!Number.isFinite(condition.value) || condition.value < 0) errors.push(title + ": comparison value must be a finite nonnegative number.");
+        return { [condition.metric]: { [condition.operator]: condition.value } };
+    };
+    const buildAction = (view, temporal, title, composite = false) => {
         const result = { strategy: view.strategy };
-        const title = temporal ? "Temporal View" : "Aggregate View";
         if (!temporal && view.strategy === "window") {
             const window = view.window;
-            if (!integer(window.window_size) || window.window_size > 100 || !Number.isInteger(window.window_start) || window.window_start < 0 || window.window_start > 100 - window.window_size) errors.push("Aggregate Window: size must be 1–100 and start must be 0–(100 − size).");
+            if (!integer(window.window_size) || window.window_size > 100 || !Number.isInteger(window.window_start) || window.window_start < 0 || window.window_start > 100 - window.window_size) errors.push(title + ": window size must be 1–100 and start must be 0–(100 − size).");
             result.window_options = { window_size: window.window_size, window_start: window.window_start };
         }
         if (view.strategy === "clipping") {
@@ -53,18 +77,18 @@ export function buildScalability(settings) {
                     ? positive(options.sigma) && positive(options.truncate)
                     : integer(options.degree) && options.degree <= 5 && Number.isFinite(options.smoothing_factor) && options.smoothing_factor >= 0 && options.smoothing_factor <= 1 && positive(options.knot_spacing);
             if (!valid) errors.push(title + ": invalid smoothing parameters.");
-            if (!validTrigger(smoothing.trigger)) errors.push(title + ": threshold must be a positive integer.");
+            if (!composite && !validTrigger(smoothing.trigger)) errors.push(title + ": threshold must be a positive integer.");
             if (temporal && !(Number.isFinite(smoothing.blur_radius) && smoothing.blur_radius >= 0)) errors.push(title + ": blur must be zero or greater.");
             result.smoothing_options = {
                 method: { type: smoothing.method, options: { ...options } },
-                trigger: threshold(smoothing.trigger),
+                ...(!composite ? { trigger: threshold(smoothing.trigger) } : {}),
                 ...(temporal ? { blur_radius: smoothing.blur_radius } : {}),
             };
         }
         if (view.strategy === "zoom_in") {
             const zoom = view.zoom;
             if (!zoom.modes.length) errors.push(title + ": select at least one zoom dimension.");
-            const usesTrigger = zoom.visibility !== "off" && (zoom.visibility === "after-trigger" || zoom.auto_zoom);
+            const usesTrigger = zoom.visibility !== "off" && ((!composite && zoom.visibility === "after-trigger") || zoom.auto_zoom);
             if (usesTrigger && !validTrigger(zoom.trigger)) errors.push(title + ": threshold must be a positive integer.");
             result.zoom_in_options = {
                 modes: [...zoom.modes],
@@ -74,16 +98,41 @@ export function buildScalability(settings) {
         }
         return result;
     };
+    const buildActions = (actions, temporal, title) => {
+        const seen = new Set();
+        return actions.map((action, index) => {
+            const path = `${title} / Action ${index + 1}`;
+            if (!actionStrategies(temporal).includes(action.strategy)) errors.push(path + ": strategy is not allowed in this view.");
+            if (seen.has(action.strategy)) errors.push(path + ": duplicate strategy.");
+            seen.add(action.strategy);
+            return buildAction(action, temporal, path, true);
+        });
+    };
+    const buildView = (view, temporal) => {
+        const title = temporal ? "Temporal View" : "Aggregate View";
+        if (view.strategy !== "composite") return buildAction(view, temporal, title);
+        return {
+            strategy: "composite",
+            rules: view.composite.rules.map((rule, index) => ({
+                when: buildCondition(rule.when, `${title} / Rule ${index + 1} / When`),
+                apply: buildActions(rule.apply, temporal, `${title} / Rule ${index + 1} / Apply`),
+            })),
+            default: buildActions(view.composite.default, temporal, `${title} / Default`),
+        };
+    };
     const scalability = { aggregate_view: buildView(settings.aggregate, false), temporal_view: buildView(settings.temporal, true) };
-    return { scalability, errors };
+    const linkedFocus = settings.temporal.zoom.cross_filtering && viewActions(scalability.temporal_view).some(action => action.strategy === "zoom_in" && action.zoom_in_options.visibility !== "off");
+    return { scalability, linkedFocus, errors };
 }
+
+const viewActions = view => view.strategy === "composite" ? [...view.rules.flatMap(rule => rule.apply), ...view.default] : [view];
 
 export const isSlider = id => ["single-slider", "range-slider"].includes(id);
 
 export function supportsStrategy(id, view, strategy) {
-    if (strategy === "none") return true;
+    if (strategy === "none" || strategy === "composite") return true;
     if (strategy === "window") return view === "aggregate_view" && isSlider(id);
-    if (id === "superprovenance") return strategy === "clipping" || (view === "temporal_view" && ["zoom_in", "smoothing"].includes(strategy));
+    if (id === "superprovenance") return ["clipping", "smoothing"].includes(strategy) || (view === "temporal_view" && strategy === "zoom_in");
     if (isSlider(id)) return view === "temporal_view" || strategy !== "zoom_in";
     if (view === "aggregate_view") return strategy === "clipping";
     return strategy !== "smoothing" || id !== "input-text";
@@ -92,10 +141,27 @@ export function supportsStrategy(id, view, strategy) {
 export function effectiveScalability(id, scalability) {
     return Object.fromEntries(["aggregate_view", "temporal_view"].map(view => {
         const selected = scalability[view];
-        const result = supportsStrategy(id, view, selected.strategy) ? { ...selected } : { strategy: "none" };
-        if (!isSlider(id)) delete result.window_options;
-        if (result.zoom_in_options && !isSlider(id)) result.zoom_in_options = { ...result.zoom_in_options, modes: ["interactions"] };
-        if (result.smoothing_options && !isSlider(id) && id !== "superprovenance") result.smoothing_options = { blur_radius: result.smoothing_options.blur_radius };
-        return [view, result];
+        const adapt = action => {
+            const result = { ...action };
+            if (!isSlider(id)) delete result.window_options;
+            if (result.zoom_in_options && !isSlider(id)) result.zoom_in_options = { ...result.zoom_in_options, modes: ["interactions"] };
+            if (result.smoothing_options && !isSlider(id) && id !== "superprovenance") result.smoothing_options = { blur_radius: result.smoothing_options.blur_radius };
+            return result;
+        };
+        if (selected.strategy === "composite") {
+            const actions = items => items.filter(action => supportsStrategy(id, view, action.strategy)).map(adapt);
+            return [view, { strategy: "composite", rules: selected.rules.map(rule => ({ when: rule.when, apply: actions(rule.apply) })), default: actions(selected.default) }];
+        }
+        return [view, supportsStrategy(id, view, selected.strategy) ? adapt(selected) : { strategy: "none" }];
     }));
+}
+
+export function strategyAvailabilityMessage(id, view, config) {
+    const actions = viewActions(config);
+    const unsupported = actions.filter(action => !supportsStrategy(id, view, action.strategy));
+    if (!unsupported.length) return null;
+    if (config.strategy !== "composite") return "Current scalability strategy not available";
+    return unsupported.length === actions.length
+        ? "Configured composite strategies are not available for this widget and view."
+        : "Some configured composite strategies are not available for this widget and view.";
 }

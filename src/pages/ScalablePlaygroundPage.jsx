@@ -14,7 +14,7 @@ import {
 } from "provenance-widgets";
 
 import ScalablePlaygroundSettings from "../features/scalable-playground/ScalablePlaygroundSettings";
-import { buildScalability, createScalabilitySettings, effectiveScalability, supportsStrategy } from "../features/scalable-playground/scalablePlaygroundScalability";
+import { buildScalability, createScalabilitySettings, effectiveScalability, strategyAvailabilityMessage } from "../features/scalable-playground/scalablePlaygroundScalability";
 import { createSuperHistoryImporter } from "../features/scalable-playground/scalablePlaygroundSuperHistory";
 import WidgetCard from "../components/WidgetCard";
 
@@ -64,7 +64,6 @@ const provenanceComponents = [
 ];
 
 const ScalabilityContext = createContext(null);
-const unavailableMessage = "Current scalability strategy not available";
 
 function ScalableWidgetCard({ id, title, children }) {
     const scalability = useContext(ScalabilityContext);
@@ -90,11 +89,11 @@ function ScalableWidgetCard({ id, title, children }) {
         };
     }, [id]);
 
-    const unavailable = view && !supportsStrategy(widgetId, view, scalability[view].strategy);
+    const unavailable = view && strategyAvailabilityMessage(widgetId, view, scalability[view]);
     return <div ref={container}>
         <WidgetCard id={id} title={title}>
             {cloneElement(children, { scalability: effective })}
-            {unavailable && <div role="status">{unavailableMessage}</div>}
+            {unavailable && <div role="status">{unavailable}</div>}
         </WidgetCard>
     </div>;
 }
@@ -105,19 +104,25 @@ function ScalableSuperBoundary({ id, components, scalability, provenances, child
     const [importHistory] = useState(createSuperHistoryImporter);
     const [temporalHistoryVisible, setTemporalHistoryVisible] = useState(false);
     const effective = useMemo(() => effectiveScalability("superprovenance", scalability), [scalability]);
+    const unavailable = strategyAvailabilityMessage("superprovenance", "temporal_view", scalability.temporal_view);
+    const aggregateUnavailable = strategyAvailabilityMessage("superprovenance", "aggregate_view", scalability.aggregate_view);
     useEffect(() => {
         importHistory(registeredComponents.get(id), provenances);
     }, [id, registeredComponents, provenances, importHistory]);
     useEffect(() => {
-        const readView = () => setTemporalHistoryVisible(Boolean(container.current?.querySelector("[data-provenance-super-temporal] [data-provenance-super-interaction]")));
+        const readView = () => {
+            const temporal = container.current?.querySelector("[data-provenance-super-temporal]");
+            setTemporalHistoryVisible(Boolean(temporal && !temporal.closest("[hidden]")));
+        };
         const observer = new MutationObserver(readView);
-        observer.observe(container.current, { subtree: true, childList: true });
+        observer.observe(container.current, { subtree: true, childList: true, attributes: true, attributeFilter: ["hidden"] });
         readView();
         return () => observer.disconnect();
     }, []);
     return <div ref={container}>
         <SuperProvenanceWidget id={id} components={components} scalability={effective} default>
-            {temporalHistoryVisible && !supportsStrategy("superprovenance", "temporal_view", scalability.temporal_view.strategy) && <div role="status">{unavailableMessage}</div>}
+            {aggregateUnavailable && <div role="status">Aggregate View: {aggregateUnavailable}</div>}
+            {temporalHistoryVisible && unavailable && <div role="status">{unavailable}</div>}
             {children}
         </SuperProvenanceWidget>
     </div>;
@@ -264,12 +269,13 @@ function ScalableWidgets({ provenanceMode = "interaction", idPrefix = "", proven
 export default function ScalablePlaygroundPage() {
     const [mode, setMode] = useState("interaction");
     const [settings, setSettings] = useState(createScalabilitySettings);
-    const [scalability, setScalability] = useState(() => buildScalability(createScalabilitySettings()).scalability);
+    const [appliedSettings, setAppliedSettings] = useState(() => buildScalability(createScalabilitySettings()));
+    const { scalability, linkedFocus } = appliedSettings;
     const { errors } = buildScalability(settings);
     const changeSettings = next => {
         setSettings(next);
         const result = buildScalability(next);
-        if (!result.errors.length) setScalability(result.scalability);
+        if (!result.errors.length) setAppliedSettings(result);
     };
     const [interactions, setInteractions] = useState(0);
     const [simulation, setSimulation] = useState(() => createSimulatedProvenance(0));
@@ -373,7 +379,7 @@ export default function ScalablePlaygroundPage() {
                     <h2>Super Provenance Widgets</h2>
                     <div className="case-study-visualization__canvas" aria-busy={loading}>
                         {loading && <div role="status">Loading…</div>}
-                        <ProvenanceProvider linkedFocus={scalability.temporal_view.strategy === "zoom_in" && settings.temporal.zoom.cross_filtering}>
+                        <ProvenanceProvider linkedFocus={linkedFocus}>
                             {widgets}
                         </ProvenanceProvider>
                     </div>

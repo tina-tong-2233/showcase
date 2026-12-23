@@ -365,6 +365,47 @@ textarea {
     margin-top: 1rem;
 }
 
+.scalable-playground-page__editor-section {
+    min-width: 0;
+    margin: 1rem 0;
+    padding: 0.75rem 0 0.25rem 0.65rem;
+    border: 0;
+    border-left: 1px solid #e1e4e6;
+}
+
+.scalable-playground-page__editor-section legend {
+    padding: 0 0.25rem;
+    color: #30363a;
+    font-size: 0.85rem;
+    font-weight: 500;
+}
+
+.scalable-playground-page__editor-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    margin-bottom: 0.75rem;
+}
+
+.scalable-playground-page__editor-section button {
+    padding: 0.3rem 0.5rem;
+    border: 1px solid #adb5bd;
+    background: #fff;
+    color: #30363a;
+    font: inherit;
+    font-size: 0.8rem;
+    cursor: pointer;
+}
+
+.scalable-playground-page__editor-section button:disabled {
+    opacity: 0.45;
+    cursor: default;
+}
+
+.scalable-playground-page__condition {
+    min-width: 0;
+}
+
 .scalable-playground-page__field-pair {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
