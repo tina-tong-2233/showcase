@@ -258,6 +258,21 @@ textarea {
     gap: 3rem 2rem;
 }
 
+.scalable-playground-city .p-dropdown-item :is(.p-dropdown-blank-icon, .p-dropdown-check-icon) {
+    flex: 0 0 22px;
+    height: 22px;
+    margin: 0;
+    padding: 2px;
+    border: 2px solid #d1d5db;
+    border-radius: 6px;
+}
+
+.scalable-playground-city .p-dropdown-item .p-dropdown-check-icon {
+    border-color: var(--primary-color);
+    background: var(--primary-color);
+    color: white;
+}
+
 .scalable-playground-page__mode,
 .scalable-playground-page__toggle-row {
     display: flex;
@@ -365,6 +380,24 @@ textarea {
     margin-top: 1rem;
     padding-inline-start: 0.75rem;
     border-inline-start: 1px solid #e1e4e6;
+}
+
+fieldset.scalable-playground-page__parameter-branch {
+    min-width: 0;
+    margin-inline: 0;
+    padding-block: 0;
+    border-block: 0;
+    border-right: 0;
+}
+
+fieldset.scalable-playground-page__parameter-branch > legend {
+    padding: 0;
+    margin-bottom: 0.75rem;
+    font-size: 1.05rem;
+}
+
+fieldset.scalable-playground-page__parameter-branch > .scalable-playground-page__check-row + .scalable-playground-page__field {
+    margin-block: 0.75rem;
 }
 
 .scalable-playground-page__field-pair {

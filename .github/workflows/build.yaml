@@ -29,13 +29,11 @@ jobs:
           node-version: ${{ matrix.node-version }}
           cache: npm
 
-      # The linked package needs both changes until they ship together.
-      - name: Build widgets with selection binning and text smoothing
+      - name: Build widgets from the tested scalability PR revision
         run: |
           git clone --no-checkout https://github.com/pastyy/ProvenanceWidgets.git ../ProvenanceWidgets
           cd ../ProvenanceWidgets
-          git switch --detach 508766cdcce703fd7cc424698fe72a8637c89c8b
-          git cherry-pick --no-commit 18b830719ee23ebbb03f8804f503b87285cd8d85
+          git switch --detach 94c9181d2d22c8ab6fc919ac529b61373337d8df
           npm ci
 
       - name: Install dependencies

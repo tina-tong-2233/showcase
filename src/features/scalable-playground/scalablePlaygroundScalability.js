@@ -43,7 +43,23 @@ export const clippingTriggerForMode = (clipping, mode) => ({
     type: clipping.typeByMode[mode] ?? mode,
 });
 
-export function buildScalability(settings, mode = "interaction") {
+export function updateBinning(bin, patch, mode, rows) {
+    const next = { ...bin, ...patch };
+    if (patch.auto === undefined) delete next.initialRows;
+    if (patch.auto !== false || bin.initialized) return next;
+    next.initialized = true;
+    if (!rows?.size) return next;
+    const snapshots = [...rows.values()];
+    const span = Math.max(...snapshots.map(row => row.span));
+    if (span > 0) {
+        next[mode] = Number(span.toFixed(3));
+        next.gap = Math.ceil(Math.max(...snapshots.map(row => row.gap)));
+        next.initialRows = rows;
+    }
+    return next;
+}
+
+export function buildScalability(settings, mode = "interaction", autoRows) {
     const errors = [];
     const buildView = (view, temporal) => {
         if (temporal ? view.strategy === "window" : view.strategy === "zoom_in") return { strategy: "none" };
@@ -111,6 +127,11 @@ export function buildScalability(settings, mode = "interaction") {
         return result;
     };
     const scalability = { aggregate_view: buildView(settings.aggregate, false), temporal_view: buildView(settings.temporal, true) };
+    if (autoRows && settings.temporal.strategy === "binning") {
+        const bin = settings.temporal.binning;
+        if (bin.auto && !bin.initialized) scalability.captureRows = autoRows;
+        if (!bin.auto && bin.initialRows === autoRows) scalability.initialRows = autoRows;
+    }
     return { scalability, errors };
 }
 
@@ -136,6 +157,16 @@ export function effectiveScalability(id, scalability) {
         const result = supportsStrategy(id, view, selected.strategy) ? { ...selected } : { strategy: "none" };
         if (result.strategy !== "window") delete result.window_options;
         if (id === "input-text") delete result.binning_options;
+        if (result.strategy === "binning" && view === "temporal_view") {
+            if (scalability.captureRows) result.binning_options = {
+                ...result.binning_options,
+                on_auto_bins: (value, row) => scalability.captureRows.set(id + ":" + value, { ...row, id }),
+            };
+            if (scalability.initialRows) result.binning_options = {
+                ...result.binning_options,
+                bin_starts: [...scalability.initialRows.values()].filter(row => row.id === id).flatMap(row => row.starts),
+            };
+        }
         if (result.strategy === "smoothing" && view === "temporal_view") {
             if (id !== "input-text") delete result.zoom_in_options;
             const { text_mode, ...other } = result.smoothing_options;

@@ -4,6 +4,7 @@ import {
     buildScalability,
     createScalabilitySettings,
     effectiveScalability,
+    updateBinning,
 } from "./scalablePlaygroundScalability.js";
 
 function forWidget(settings, mode) {
@@ -62,4 +63,23 @@ test("standard zoom preserves cross filtering and respects threshold and Off", (
     assert.deepEqual(widget("single-slider").temporal_view.zoom_in_options.modes, zoom.modes);
     zoom.visibility = "off";
     assert.deepEqual(forWidget(settings)("input-text").temporal_view, { strategy: "none" });
+});
+
+test("first manual switch preserves each timeline, later switches keep custom limits", () => {
+    const settings = createScalabilitySettings();
+    const { temporal } = settings;
+    temporal.strategy = "binning";
+    const rows = new Map();
+    const options = id => effectiveScalability(id, buildScalability(settings, "interaction", rows).scalability).temporal_view.binning_options;
+    options("radiobutton-group").on_auto_bins("Cheese", { span: 9, gap: 2.3, starts: [1, 12] });
+    options("single-select-dropdown").on_auto_bins("Paris", { span: 5, gap: 4, starts: [2, 8] });
+    const change = patch => { temporal.binning = updateBinning(temporal.binning, patch, "interaction", rows); };
+    change({ auto: false });
+    assert.deepEqual(options("radiobutton-group"), { auto_binning: false, bin_width: 9, gap_px: 4, bin_starts: [1, 12] });
+    assert.deepEqual(options("single-select-dropdown").bin_starts, [2, 8]);
+    change({ interaction: 3, gap: 0 });
+    change({ auto: true });
+    assert.deepEqual(options("radiobutton-group"), { auto_binning: true });
+    change({ auto: false });
+    assert.deepEqual(options("radiobutton-group"), { auto_binning: false, bin_width: 3, gap_px: 0 });
 });

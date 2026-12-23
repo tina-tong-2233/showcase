@@ -1,4 +1,5 @@
-import { clippingTriggerForMode, zoomUsesThreshold } from "./scalablePlaygroundScalability";
+import { useRef } from "react";
+import { clippingTriggerForMode, updateBinning, zoomUsesThreshold } from "./scalablePlaygroundScalability";
 
 function Field({ label, children }) {
     return <label className="scalable-playground-page__field"><span className="scalable-playground-page__field-label">{label}</span>{children}</label>;
@@ -23,7 +24,9 @@ function TriggerFields({ value, onChange, automatic = false }) {
 function SmoothingFields({ value, onChange, temporal }) {
     const options = value[value.method];
     const number = (key, label, constraints = {}) => <NumberField key={key} label={label} value={options[key]} onChange={number => onChange({ ...value, [value.method]: { ...options, [key]: number } })} {...constraints} />;
-    return <div className="scalable-playground-page__parameter-branch">
+    const Group = temporal ? "fieldset" : "div";
+    return <Group className="scalable-playground-page__parameter-branch">
+        {temporal && <legend>Widgets</legend>}
         <Field label="Smoothing method"><select value={value.method} onChange={event => onChange({ ...value, method: event.target.value })}>
             <option value="savgol">Savitzky–Golay</option><option value="gaussian">Gaussian</option><option value="bspline">B-spline</option>
         </select></Field>
@@ -34,11 +37,11 @@ function SmoothingFields({ value, onChange, temporal }) {
         </div>
         <TriggerFields value={value.trigger} onChange={trigger => onChange({ ...value, trigger })} />
         {temporal && <NumberField label="Track blur · %" value={value.blur_radius} min={0} step={0.1} onChange={blur_radius => onChange({ ...value, blur_radius })} />}
-    </div>;
+    </Group>;
 }
 
 function TextSmoothingFields({ value, onChange }) {
-    return <fieldset className="scalable-playground-page__parameter-branch" style={{ borderBlock: 0, borderRight: 0, marginInline: 0 }}>
+    return <fieldset className="scalable-playground-page__parameter-branch">
         <legend>Input Text</legend>
         <label className="scalable-playground-page__check-row"><input type="checkbox" checked={value.auto} onChange={event => onChange({ ...value, auto: event.target.checked })} /> Auto</label>
         <Field label="Chart">
@@ -72,14 +75,13 @@ function ZoomFields({ value, onChange }) {
     </div>;
 }
 
-function SettingsSection({ title, children }) {
-    return <details className="scalable-playground-page__section"><summary>{title}</summary><div className="scalable-playground-page__section-body">{children}</div></details>;
+function SettingsSection({ title, children, sectionRef }) {
+    return <details ref={sectionRef} className="scalable-playground-page__section"><summary>{title}</summary><div className="scalable-playground-page__section-body">{children}</div></details>;
 }
 
-function ViewSettings({ value, onChange, mode, temporal = false }) {
+function ViewSettings({ value, onChange, mode, autoRows, temporal = false }) {
     const bin = value.binning;
-    const window = value.window;
-    const changeBin = patch => onChange({ ...value, binning: { ...bin, ...patch } });
+    const changeBin = patch => onChange({ ...value, binning: updateBinning(bin, patch, mode, autoRows) });
     return <SettingsSection title={temporal ? "Temporal View" : "Aggregate View"}>
         <Field label="Strategy"><select value={value.strategy} onChange={event => onChange({ ...value, strategy: event.target.value })}>
             <option value="none">None</option>
@@ -89,10 +91,6 @@ function ViewSettings({ value, onChange, mode, temporal = false }) {
             <option value="binning">Binning</option>
             {!temporal && <option value="window">Window</option>}
         </select></Field>
-        {!temporal && value.strategy === "window" && <div className="scalable-playground-page__field-pair scalable-playground-page__parameter-branch">
-            <NumberField label="Window size" value={window.window_size} max={100} onChange={window_size => onChange({ ...value, window: { ...window, window_size } })} />
-            <NumberField label="Window start" value={window.window_start} min={0} max={100 - window.window_size} onChange={window_start => onChange({ ...value, window: { ...window, window_start } })} />
-        </div>}
         {value.strategy === "clipping" && <TriggerFields
             automatic
             value={clippingTriggerForMode(value.clipping, mode)}
@@ -104,10 +102,9 @@ function ViewSettings({ value, onChange, mode, temporal = false }) {
         {value.strategy === "smoothing" && <SmoothingFields temporal={temporal} value={value.smoothing} onChange={smoothing => onChange({ ...value, smoothing })} />}
         {temporal && value.strategy === "smoothing" && <TextSmoothingFields value={value.text} onChange={text => onChange({ ...value, text })} />}
         {temporal && value.strategy === "binning" && <div className="scalable-playground-page__parameter-branch">
-            <p>Open the timeline for Radiobutton Group or Single Select Dropdown to see bins.</p>
             <label className="scalable-playground-page__check-row">
                 <input type="checkbox" checked={bin.auto} onChange={e => changeBin({ auto: e.target.checked })} />
-                Auto binning · largest gaps first
+                Auto binning
             </label>
             {!bin.auto && <>
                 <NumberField label={mode === "time" ? "Bin width · seconds" : "Bin width · interactions"} min={0} step={mode === "time" ? "any" : 1} value={bin[mode]} onChange={width => changeBin({ [mode]: width })} />
@@ -128,10 +125,36 @@ function ViewSettings({ value, onChange, mode, temporal = false }) {
     </SettingsSection>;
 }
 
-export default function ScalablePlaygroundSettings({ value, onChange, errors, mode }) {
+export default function ScalablePlaygroundSettings({ value, onChange, errors, mode, autoRows }) {
+    const windowSection = useRef(null);
+    const { aggregate } = value;
+    const window = aggregate.window;
+    const enabled = aggregate.strategy === "window";
+    const changeAggregate = next => {
+        if (!enabled && next.strategy === "window") {
+            windowSection.current.open = true;
+            next = { ...next, previousStrategy: aggregate.strategy };
+        }
+        onChange({ ...value, aggregate: next });
+    };
+    const changeWindow = patch => changeAggregate({ ...aggregate, window: { ...window, ...patch } });
     return <>
-        <ViewSettings mode={mode} value={value.aggregate} onChange={aggregate => onChange({ ...value, aggregate })} />
-        <ViewSettings temporal mode={mode} value={value.temporal} onChange={temporal => onChange({ ...value, temporal })} />
+        <ViewSettings mode={mode} value={aggregate} onChange={changeAggregate} />
+        <SettingsSection title="Aggregate Window" sectionRef={windowSection}>
+            <div className="scalable-playground-page__toggle-row">
+                <span>Enable window</span>
+                <button className="scalable-playground-page__switch" type="button" role="switch"
+                    aria-label="Enable aggregate window" aria-checked={enabled}
+                    onClick={() => changeAggregate({ ...aggregate, strategy: enabled ? aggregate.previousStrategy ?? "none" : "window" })}>
+                    <span />
+                </button>
+            </div>
+            {enabled && <div className="scalable-playground-page__field-pair scalable-playground-page__parameter-branch">
+                <NumberField label="Window size" value={window.window_size} max={100} onChange={window_size => changeWindow({ window_size })} />
+                <NumberField label="Window start" value={window.window_start} min={0} max={100 - window.window_size} onChange={window_start => changeWindow({ window_start })} />
+            </div>}
+        </SettingsSection>
+        <ViewSettings temporal mode={mode} autoRows={autoRows} value={value.temporal} onChange={temporal => onChange({ ...value, temporal })} />
         {errors.length > 0 && <div role="alert">{errors.map(error => <div key={error}>{error}</div>)}</div>}
     </>;
 }

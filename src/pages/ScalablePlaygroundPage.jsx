@@ -218,6 +218,8 @@ function ScalableWidgets({ provenanceMode = "interaction", idPrefix = "", proven
                         dataKey="value"
                         selected={city}
                         onSelectedChange={setCity}
+                        checkmark
+                        panelClassName="scalable-playground-city"
                         filter
                         showClear
                         dataLabel="City"
@@ -266,7 +268,9 @@ export default function ScalablePlaygroundPage() {
     const [settings, setSettings] = useState(createScalabilitySettings);
     const [appliedSettings, setAppliedSettings] = useState(settings);
     const { errors } = buildScalability(settings, mode);
-    const scalability = useMemo(() => buildScalability(appliedSettings, mode).scalability, [appliedSettings, mode]);
+    const [simulation, setSimulation] = useState(() => createSimulatedProvenance(0));
+    const autoRows = useMemo(() => new Map(), [mode, simulation]);
+    const scalability = useMemo(() => buildScalability(appliedSettings, mode, autoRows).scalability, [appliedSettings, mode, autoRows]);
     const changeSettings = next => {
         setSettings(next);
         if (!buildScalability(next, mode).errors.length) setAppliedSettings(next);
@@ -277,7 +281,6 @@ export default function ScalablePlaygroundPage() {
         if (!buildScalability(settings, nextMode).errors.length) setAppliedSettings(settings);
     };
     const [interactions, setInteractions] = useState(0);
-    const [simulation, setSimulation] = useState(() => createSimulatedProvenance(0));
     const [loading, setLoading] = useState(false);
     const appliedCount = useRef(0);
     const pendingCount = useRef(null);
@@ -371,7 +374,7 @@ export default function ScalablePlaygroundPage() {
                             />
                             <div className="scalable-playground-page__range-labels"><span>0</span><span>5,000</span></div>
                         </div>
-                        <ScalablePlaygroundSettings value={settings} onChange={changeSettings} errors={errors} mode={mode} />
+                        <ScalablePlaygroundSettings value={settings} onChange={changeSettings} errors={errors} mode={mode} autoRows={autoRows} />
                     </div>
                 </aside>
                 <section className="case-study-visualization" aria-label="Widget playground">
