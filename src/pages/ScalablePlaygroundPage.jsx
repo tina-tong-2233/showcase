@@ -218,8 +218,6 @@ function ScalableWidgets({ provenanceMode = "interaction", idPrefix = "", proven
                         dataKey="value"
                         selected={city}
                         onSelectedChange={setCity}
-                        checkmark
-                        panelClassName="scalable-playground-city"
                         filter
                         showClear
                         dataLabel="City"
