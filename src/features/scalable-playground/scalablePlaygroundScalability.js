@@ -26,7 +26,7 @@ const actionDefaults = strategy => ({
     zoom: {
         modes: ["interactions", "values", "interactions-values"],
         visibility: "all-active",
-        auto_zoom: false,
+        auto_zoom: true,
         cross_filtering: true,
         trigger: triggerDefaults(),
     },
