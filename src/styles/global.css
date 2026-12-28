@@ -313,9 +313,23 @@ textarea {
 }
 
 .scalable-playground-page .case-control > .scalable-playground-page__count-label {
-    display: flex;
-    justify-content: space-between;
-    gap: 0.75rem;
+    margin-bottom: 0.25rem;
+    font-weight: 600;
+}
+
+.scalable-playground-page__applied-count {
+    margin-bottom: 0.75rem;
+    padding: 0.45rem 0.6rem;
+    border-radius: 0.25rem;
+    background: #eef0f2;
+    color: #30363a;
+    font-size: 0.9rem;
+}
+
+.scalable-playground-page__count-selection {
+    color: #30363a;
+    font-size: 0.875rem;
+    font-weight: 500;
 }
 
 .scalable-playground-page__count {
@@ -339,15 +353,16 @@ textarea {
 }
 
 .scalable-playground-page__count-presets button {
-    padding: 0.3rem 0.5rem;
+    min-height: 24px;
+    padding: 0.1rem 0.35rem;
     border: 1px solid #adb5bd;
     background: #fff;
     color: #30363a;
-    font-size: 0.8rem;
+    font-size: 0.75rem;
     cursor: pointer;
 }
 
-.scalable-playground-page__count-presets button:hover {
+.scalable-playground-page__count-presets button:not(:disabled):not([aria-pressed="true"]):hover {
     background: #eef0f2;
 }
 
@@ -357,9 +372,50 @@ textarea {
     color: #fff;
 }
 
-.scalable-playground-page__count-presets button:focus-visible {
+.scalable-playground-page__count-presets button:focus-visible,
+.scalable-playground-page__confirm-count:focus-visible {
     outline: 2px solid #606970;
     outline-offset: 2px;
+}
+
+.scalable-playground-page__count-control .alert.alert-warning {
+    position: relative;
+    margin-top: 0.75rem;
+    padding: 0.75rem 1.25rem;
+    border: 1px solid #ffeeba;
+    border-radius: 0.25rem;
+    background-color: #fff3cd;
+    color: #856404;
+    font-size: 0.8rem;
+}
+
+.scalable-playground-page__count-error {
+    margin-top: 0.75rem;
+    color: #842029;
+    font-size: 0.8rem;
+}
+
+.scalable-playground-page__confirm-count {
+    min-height: 32px;
+    margin-top: 0.75rem;
+    padding: 0.3rem 0.75rem;
+    border: 1px solid #414a51;
+    border-radius: 0.25rem;
+    background: #414a51;
+    color: #fff;
+    font-size: 0.875rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.scalable-playground-page__confirm-count:not(:disabled):hover {
+    background: #30363a;
+}
+
+.scalable-playground-page__count-presets button:disabled,
+.scalable-playground-page__confirm-count:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
 }
 
 .scalable-playground-page__section {
