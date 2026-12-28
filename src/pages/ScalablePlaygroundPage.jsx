@@ -391,7 +391,7 @@ export default function ScalablePlaygroundPage() {
                     <h2>Super Provenance Widgets</h2>
                     <div className="case-study-visualization__canvas" aria-busy={loading}>
                         {loading && <div role="status">Loading…</div>}
-                        <ProvenanceProvider linkedFocus={linkedFocus}>
+                        <ProvenanceProvider crossFilter={linkedFocus}>
                             {widgets}
                         </ProvenanceProvider>
                     </div>
