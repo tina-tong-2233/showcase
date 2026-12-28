@@ -132,7 +132,7 @@ export const isSlider = id => ["single-slider", "range-slider"].includes(id);
 export function supportsStrategy(id, view, strategy) {
     if (strategy === "none" || strategy === "composite") return true;
     if (strategy === "window") return view === "aggregate_view" && isSlider(id);
-    if (id === "superprovenance") return ["clipping", "smoothing"].includes(strategy) || (view === "temporal_view" && strategy === "zoom_in");
+    if (id === "superprovenance") return strategy === "clipping" || (view === "temporal_view" && ["smoothing", "zoom_in"].includes(strategy));
     if (isSlider(id)) return view === "temporal_view" || strategy !== "zoom_in";
     if (view === "aggregate_view") return strategy === "clipping";
     return strategy !== "smoothing" || id !== "input-text";
@@ -160,8 +160,5 @@ export function strategyAvailabilityMessage(id, view, config) {
     const actions = viewActions(config);
     const unsupported = actions.filter(action => !supportsStrategy(id, view, action.strategy));
     if (!unsupported.length) return null;
-    if (config.strategy !== "composite") return "Current scalability strategy not available";
-    return unsupported.length === actions.length
-        ? "Configured composite strategies are not available for this widget and view."
-        : "Some configured composite strategies are not available for this widget and view.";
+    return `Selected scalability strategy not supported in ${view === "aggregate_view" ? "aggregate" : "temporal"} view`;
 }

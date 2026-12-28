@@ -93,7 +93,7 @@ function ScalableWidgetCard({ id, title, children }) {
     return <div ref={container}>
         <WidgetCard id={id} title={title}>
             {cloneElement(children, { scalability: effective })}
-            {unavailable && <div role="status">{unavailable}</div>}
+            {unavailable && <div className="scalable-playground-page__strategy-alert" role="status">{unavailable}</div>}
         </WidgetCard>
     </div>;
 }
@@ -103,6 +103,8 @@ function ScalableSuperBoundary({ id, components, scalability, provenances, child
     const [registeredComponents] = useProvenance();
     const [importHistory] = useState(createSuperHistoryImporter);
     const [temporalHistoryVisible, setTemporalHistoryVisible] = useState(false);
+    const [superWidgetWidth, setSuperWidgetWidth] = useState();
+    const strategyAlertStyle = { width: superWidgetWidth, maxWidth: "100%" };
     const effective = useMemo(() => effectiveScalability("superprovenance", scalability), [scalability]);
     const unavailable = strategyAvailabilityMessage("superprovenance", "temporal_view", scalability.temporal_view);
     const aggregateUnavailable = strategyAvailabilityMessage("superprovenance", "aggregate_view", scalability.aggregate_view);
@@ -116,13 +118,26 @@ function ScalableSuperBoundary({ id, components, scalability, provenances, child
         };
         const observer = new MutationObserver(readView);
         observer.observe(container.current, { subtree: true, childList: true, attributes: true, attributeFilter: ["hidden"] });
+        const aggregate = container.current.querySelector("[data-provenance-aggregate-view]");
+        const readWidth = () => setSuperWidgetWidth(
+            aggregate.getBoundingClientRect().right - container.current.getBoundingClientRect().left
+        );
+        const resizeObserver = new ResizeObserver(readWidth);
+        if (aggregate) {
+            readWidth();
+            resizeObserver.observe(aggregate);
+            resizeObserver.observe(container.current);
+        }
         readView();
-        return () => observer.disconnect();
+        return () => {
+            observer.disconnect();
+            resizeObserver.disconnect();
+        };
     }, []);
     return <div ref={container}>
         <SuperProvenanceWidget id={id} components={components} scalability={effective} default>
-            {aggregateUnavailable && <div role="status">Aggregate View: {aggregateUnavailable}</div>}
-            {temporalHistoryVisible && unavailable && <div role="status">{unavailable}</div>}
+            {aggregateUnavailable && <div className="scalable-playground-page__strategy-alert" style={strategyAlertStyle} role="status">{aggregateUnavailable}</div>}
+            {temporalHistoryVisible && unavailable && <div className="scalable-playground-page__strategy-alert" style={strategyAlertStyle} role="status">{unavailable}</div>}
             {children}
         </SuperProvenanceWidget>
     </div>;
