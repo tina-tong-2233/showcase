@@ -319,6 +319,37 @@ textarea {
     font-size: 0.8rem;
 }
 
+.scalable-playground-page__count-presets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    margin-top: 0.75rem;
+}
+
+.scalable-playground-page__count-presets button {
+    padding: 0.3rem 0.5rem;
+    border: 1px solid #adb5bd;
+    background: #fff;
+    color: #30363a;
+    font-size: 0.8rem;
+    cursor: pointer;
+}
+
+.scalable-playground-page__count-presets button:hover {
+    background: #eef0f2;
+}
+
+.scalable-playground-page__count-presets button[aria-pressed="true"] {
+    border-color: #606970;
+    background: #606970;
+    color: #fff;
+}
+
+.scalable-playground-page__count-presets button:focus-visible {
+    outline: 2px solid #606970;
+    outline-offset: 2px;
+}
+
 .scalable-playground-page__section {
     border-bottom: 1px solid #e1e4e6;
     margin-bottom: 1.25rem;

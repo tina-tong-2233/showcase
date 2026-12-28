@@ -1,4 +1,4 @@
-export const MAX_SIMULATED_INTERACTIONS = 5000;
+export const MAX_SIMULATED_INTERACTIONS = 100_000;
 
 const cityNames = ["New York", "London", "Paris", "Mumbai"];
 const meatNames = ["Chicken", "Beef", "Lamb"];
@@ -38,11 +38,11 @@ function createPhase(options, previous, random) {
     return { active, remaining: 30 + Math.floor(random() * 171), exploration: 0.05 + random() * 0.1 };
 }
 
-function selectionHistory(options, initial, seed, { multiple = false, text = false } = {}) {
+function selectionHistory(count, options, initial, seed, { multiple = false, text = false } = {}) {
     const random = seededRandom(seed);
     let current = copyValue(initial);
     let phase = { active: [], remaining: 0 };
-    return Array.from({ length: MAX_SIMULATED_INTERACTIONS }, () => {
+    return Array.from({ length: count }, () => {
         if (phase.remaining === 0) phase = createPhase(options, phase.active, random);
         phase.remaining -= 1;
         if (multiple) {
@@ -65,7 +65,7 @@ function selectionHistory(options, initial, seed, { multiple = false, text = fal
     });
 }
 
-function sliderHistory(seed, range = false) {
+function sliderHistory(count, seed, range = false) {
     const random = seededRandom(seed);
     const centers = [22, 48, 76, 91];
     let center = range ? 50 : 25;
@@ -76,7 +76,7 @@ function sliderHistory(seed, range = false) {
     let alternative = center;
     let remaining = 0;
     let previous = range ? [0, 100] : [25];
-    return Array.from({ length: MAX_SIMULATED_INTERACTIONS }, () => {
+    return Array.from({ length: count }, () => {
         if (remaining === 0) {
             const nextTarget = random() < 0.25
                 ? previousTarget
@@ -106,22 +106,22 @@ function sliderHistory(seed, range = false) {
 }
 
 const definitions = [
-    { id: "checkbox-group", type: "checkbox-group", initial: ["Chicken", "Beef"], generate: () => selectionHistory(meatNames, ["Chicken", "Beef"], 103, { multiple: true }) },
-    { id: "input-text", type: "input-text", initial: "", generate: () => selectionHistory(searchTerms, "", 211, { text: true }) },
-    { id: "radiobutton-group", type: "radio-group", initial: ["Cheese"], generate: () => selectionHistory(toppingNames, ["Cheese"], 307) },
-    { id: "single-slider", type: "single-slider", initial: [25], generate: () => sliderHistory(401) },
-    { id: "single-select-dropdown", type: "dropdown", initial: ["New York"], generate: () => selectionHistory(cityNames, ["New York"], 503) },
-    { id: "multi-select-dropdown", type: "multiselect", initial: ["New York", "London"], generate: () => selectionHistory(cityNames, ["New York", "London"], 601, { multiple: true }) },
-    { id: "range-slider", type: "range-slider", initial: [0, 100], generate: () => sliderHistory(701, true) },
+    { id: "checkbox-group", type: "checkbox-group", initial: ["Chicken", "Beef"], generate: count => selectionHistory(count, meatNames, ["Chicken", "Beef"], 103, { multiple: true }) },
+    { id: "input-text", type: "input-text", initial: "", generate: count => selectionHistory(count, searchTerms, "", 211, { text: true }) },
+    { id: "radiobutton-group", type: "radio-group", initial: ["Cheese"], generate: count => selectionHistory(count, toppingNames, ["Cheese"], 307) },
+    { id: "single-slider", type: "single-slider", initial: [25], generate: count => sliderHistory(count, 401) },
+    { id: "single-select-dropdown", type: "dropdown", initial: ["New York"], generate: count => selectionHistory(count, cityNames, ["New York"], 503) },
+    { id: "multi-select-dropdown", type: "multiselect", initial: ["New York", "London"], generate: count => selectionHistory(count, cityNames, ["New York", "London"], 601, { multiple: true }) },
+    { id: "range-slider", type: "range-slider", initial: [0, 100], generate: count => sliderHistory(count, 701, true) },
 ];
 
 let templates;
 let timeOffsets;
 
-function interactionOffsets() {
+function interactionOffsets(count) {
     const random = seededRandom(809);
     let elapsed = 0;
-    return Array.from({ length: MAX_SIMULATED_INTERACTIONS }, () => {
+    return Array.from({ length: count }, () => {
         const activity = random();
         elapsed += activity < 0.85
             ? 300 + Math.floor(random() * 2700)
@@ -134,10 +134,12 @@ function interactionOffsets() {
 
 export function createSimulatedProvenance(count, { idPrefix = "scalable-", mode = "interaction", now = Date.now() } = {}) {
     if (!Number.isInteger(count) || count < 0 || count > MAX_SIMULATED_INTERACTIONS) {
-        throw new RangeError("Simulation count must be an integer between 0 and 5000.");
+        throw new RangeError(`Simulation count must be an integer between 0 and ${MAX_SIMULATED_INTERACTIONS}.`);
     }
-    templates ??= definitions.map(definition => definition.generate());
-    timeOffsets ??= interactionOffsets();
+    if (!timeOffsets || timeOffsets.length < count) {
+        templates = definitions.map(definition => definition.generate(count));
+        timeOffsets = interactionOffsets(count);
+    }
     const start = now - (count ? timeOffsets[count - 1] : 0) - 1700;
     const provenances = Object.fromEntries(definitions.map((definition, widgetIndex) => {
         const data = [{

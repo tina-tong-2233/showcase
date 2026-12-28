@@ -18,7 +18,7 @@ import { buildScalability, createScalabilitySettings, effectiveScalability, stra
 import { createSuperHistoryImporter } from "../features/scalable-playground/scalablePlaygroundSuperHistory";
 import WidgetCard from "../components/WidgetCard";
 
-import { createSimulatedProvenance } from "../data/scalablePlaygroundFixtures";
+import { createSimulatedProvenance, MAX_SIMULATED_INTERACTIONS } from "../data/scalablePlaygroundFixtures";
 
 const cityOptions = [
     { label: "New York", value: "New York" },
@@ -286,8 +286,8 @@ export default function ScalablePlaygroundPage() {
 
     useEffect(() => () => window.clearTimeout(timer.current), []);
 
-    const commitInteractions = event => {
-        const count = Number(event.currentTarget.value);
+    const applyInteractions = count => {
+        setInteractions(count);
         if (count === pendingCount.current || (pendingCount.current === null && count === appliedCount.current)) return;
         window.clearTimeout(timer.current);
         if (count === appliedCount.current) {
@@ -304,6 +304,8 @@ export default function ScalablePlaygroundPage() {
             setLoading(false);
         }, 0);
     };
+
+    const commitInteractions = event => applyInteractions(Number(event.currentTarget.value));
 
     const cancelInteractions = () => {
         window.clearTimeout(timer.current);
@@ -353,7 +355,7 @@ export default function ScalablePlaygroundPage() {
                                 id="scale-count"
                                 type="range"
                                 min="0"
-                                max="5000"
+                                max={MAX_SIMULATED_INTERACTIONS}
                                 step="50"
                                 value={interactions}
                                 onInput={event => setInteractions(Number(event.currentTarget.value))}
@@ -370,7 +372,17 @@ export default function ScalablePlaygroundPage() {
                                 }}
                                 onBlur={commitInteractions}
                             />
-                            <div className="scalable-playground-page__range-labels"><span>0</span><span>5,000</span></div>
+                            <div className="scalable-playground-page__range-labels"><span>0</span><span>{MAX_SIMULATED_INTERACTIONS.toLocaleString("en-US")}</span></div>
+                            <div className="scalable-playground-page__count-presets" role="group" aria-label="Interaction count shortcuts">
+                                {[50, 100, 200, 500, 1000, 10000].map(count => (
+                                    <button
+                                        key={count}
+                                        type="button"
+                                        aria-pressed={interactions === count}
+                                        onClick={() => applyInteractions(count)}
+                                    >{count.toLocaleString("en-US")}</button>
+                                ))}
+                            </div>
                         </div>
                         <ScalablePlaygroundSettings value={settings} onChange={changeSettings} errors={errors} />
                     </div>
