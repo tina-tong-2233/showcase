@@ -258,6 +258,18 @@ textarea {
     gap: 3rem 2rem;
 }
 
+.scalable-playground-page__strategy-alert {
+    margin: 0.75rem 0;
+    padding: 0.75rem 1.25rem;
+    border: 1px solid #ffeeba;
+    border-radius: 0.25rem;
+    background-color: #fff3cd;
+    color: #856404;
+    font-size: 0.875rem;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
 .scalable-playground-page__mode,
 .scalable-playground-page__toggle-row {
     display: flex;
@@ -301,9 +313,23 @@ textarea {
 }
 
 .scalable-playground-page .case-control > .scalable-playground-page__count-label {
-    display: flex;
-    justify-content: space-between;
-    gap: 0.75rem;
+    margin-bottom: 0.25rem;
+    font-weight: 600;
+}
+
+.scalable-playground-page__applied-count {
+    margin-bottom: 0.75rem;
+    padding: 0.45rem 0.6rem;
+    border-radius: 0.25rem;
+    background: #eef0f2;
+    color: #30363a;
+    font-size: 0.9rem;
+}
+
+.scalable-playground-page__count-selection {
+    color: #30363a;
+    font-size: 0.875rem;
+    font-weight: 500;
 }
 
 .scalable-playground-page__count {
@@ -317,6 +343,79 @@ textarea {
     justify-content: space-between;
     color: #697279;
     font-size: 0.8rem;
+}
+
+.scalable-playground-page__count-presets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    margin-top: 0.75rem;
+}
+
+.scalable-playground-page__count-presets button {
+    min-height: 24px;
+    padding: 0.1rem 0.35rem;
+    border: 1px solid #adb5bd;
+    background: #fff;
+    color: #30363a;
+    font-size: 0.75rem;
+    cursor: pointer;
+}
+
+.scalable-playground-page__count-presets button:not(:disabled):not([aria-pressed="true"]):hover {
+    background: #eef0f2;
+}
+
+.scalable-playground-page__count-presets button[aria-pressed="true"] {
+    border-color: #606970;
+    background: #606970;
+    color: #fff;
+}
+
+.scalable-playground-page__count-presets button:focus-visible,
+.scalable-playground-page__confirm-count:focus-visible {
+    outline: 2px solid #606970;
+    outline-offset: 2px;
+}
+
+.scalable-playground-page__count-control .alert.alert-warning {
+    position: relative;
+    margin-top: 0.75rem;
+    padding: 0.75rem 1.25rem;
+    border: 1px solid #ffeeba;
+    border-radius: 0.25rem;
+    background-color: #fff3cd;
+    color: #856404;
+    font-size: 0.8rem;
+}
+
+.scalable-playground-page__count-error {
+    margin-top: 0.75rem;
+    color: #842029;
+    font-size: 0.8rem;
+}
+
+.scalable-playground-page__confirm-count {
+    min-height: 32px;
+    margin-top: 0.75rem;
+    padding: 0.3rem 0.75rem;
+    border: 1px solid #414a51;
+    border-radius: 0.25rem;
+    background: #414a51;
+    color: #fff;
+    font-size: 0.875rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.scalable-playground-page__confirm-count:not(:disabled):hover {
+    background: #30363a;
+}
+
+.scalable-playground-page__count-presets button:disabled,
+.scalable-playground-page__confirm-count:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
 }
 
 .scalable-playground-page__section {
@@ -383,6 +482,47 @@ fieldset.scalable-playground-page__parameter-branch > legend {
 
 fieldset.scalable-playground-page__parameter-branch > .scalable-playground-page__check-row + .scalable-playground-page__field {
     margin-block: 0.75rem;
+}
+
+.scalable-playground-page__editor-section {
+    min-width: 0;
+    margin: 1rem 0;
+    padding: 0.75rem 0 0.25rem 0.65rem;
+    border: 0;
+    border-left: 1px solid #e1e4e6;
+}
+
+.scalable-playground-page__editor-section legend {
+    padding: 0 0.25rem;
+    color: #30363a;
+    font-size: 0.85rem;
+    font-weight: 500;
+}
+
+.scalable-playground-page__editor-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    margin-bottom: 0.75rem;
+}
+
+.scalable-playground-page__editor-section button {
+    padding: 0.3rem 0.5rem;
+    border: 1px solid #adb5bd;
+    background: #fff;
+    color: #30363a;
+    font: inherit;
+    font-size: 0.8rem;
+    cursor: pointer;
+}
+
+.scalable-playground-page__editor-section button:disabled {
+    opacity: 0.45;
+    cursor: default;
+}
+
+.scalable-playground-page__condition {
+    min-width: 0;
 }
 
 .scalable-playground-page__field-pair {

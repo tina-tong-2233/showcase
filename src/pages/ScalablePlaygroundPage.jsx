@@ -14,11 +14,11 @@ import {
 } from "provenance-widgets";
 
 import ScalablePlaygroundSettings from "../features/scalable-playground/ScalablePlaygroundSettings";
-import { buildScalability, createScalabilitySettings, effectiveScalability, supportsStrategy } from "../features/scalable-playground/scalablePlaygroundScalability";
+import { buildScalability, createScalabilitySettings, effectiveScalability, strategyAvailabilityMessage } from "../features/scalable-playground/scalablePlaygroundScalability";
 import { createSuperHistoryImporter } from "../features/scalable-playground/scalablePlaygroundSuperHistory";
 import WidgetCard from "../components/WidgetCard";
 
-import { createSimulatedProvenance } from "../data/scalablePlaygroundFixtures";
+import { createSimulatedProvenance, MAX_SIMULATED_INTERACTIONS } from "../data/scalablePlaygroundFixtures";
 
 const cityOptions = [
     { label: "New York", value: "New York" },
@@ -64,7 +64,6 @@ const provenanceComponents = [
 ];
 
 const ScalabilityContext = createContext(null);
-const unavailableMessage = "Current scalability strategy not available";
 
 function ScalableWidgetCard({ id, title, children }) {
     const scalability = useContext(ScalabilityContext);
@@ -90,11 +89,11 @@ function ScalableWidgetCard({ id, title, children }) {
         };
     }, [id]);
 
-    const unavailable = view && !supportsStrategy(widgetId, view, scalability[view].strategy);
+    const unavailable = view && strategyAvailabilityMessage(widgetId, view, scalability[view]);
     return <div ref={container}>
         <WidgetCard id={id} title={title}>
             {cloneElement(children, { scalability: effective })}
-            {unavailable && <div role="status">{unavailableMessage}</div>}
+            {unavailable && <div className="scalable-playground-page__strategy-alert" role="status">{unavailable}</div>}
         </WidgetCard>
     </div>;
 }
@@ -104,20 +103,41 @@ function ScalableSuperBoundary({ id, components, scalability, provenances, child
     const [registeredComponents] = useProvenance();
     const [importHistory] = useState(createSuperHistoryImporter);
     const [temporalHistoryVisible, setTemporalHistoryVisible] = useState(false);
+    const [superWidgetWidth, setSuperWidgetWidth] = useState();
+    const strategyAlertStyle = { width: superWidgetWidth, maxWidth: "100%" };
     const effective = useMemo(() => effectiveScalability("superprovenance", scalability), [scalability]);
+    const unavailable = strategyAvailabilityMessage("superprovenance", "temporal_view", scalability.temporal_view);
+    const aggregateUnavailable = strategyAvailabilityMessage("superprovenance", "aggregate_view", scalability.aggregate_view);
     useEffect(() => {
         importHistory(registeredComponents.get(id), provenances);
     }, [id, registeredComponents, provenances, importHistory]);
     useEffect(() => {
-        const readView = () => setTemporalHistoryVisible(Boolean(container.current?.querySelector("[data-provenance-super-temporal] [data-provenance-super-interaction]")));
+        const readView = () => {
+            const temporal = container.current?.querySelector("[data-provenance-super-temporal]");
+            setTemporalHistoryVisible(Boolean(temporal && !temporal.closest("[hidden]")));
+        };
         const observer = new MutationObserver(readView);
-        observer.observe(container.current, { subtree: true, childList: true });
+        observer.observe(container.current, { subtree: true, childList: true, attributes: true, attributeFilter: ["hidden"] });
+        const aggregate = container.current.querySelector("[data-provenance-aggregate-view]");
+        const readWidth = () => setSuperWidgetWidth(
+            aggregate.getBoundingClientRect().right - container.current.getBoundingClientRect().left
+        );
+        const resizeObserver = new ResizeObserver(readWidth);
+        if (aggregate) {
+            readWidth();
+            resizeObserver.observe(aggregate);
+            resizeObserver.observe(container.current);
+        }
         readView();
-        return () => observer.disconnect();
+        return () => {
+            observer.disconnect();
+            resizeObserver.disconnect();
+        };
     }, []);
     return <div ref={container}>
         <SuperProvenanceWidget id={id} components={components} scalability={effective} default>
-            {temporalHistoryVisible && !supportsStrategy("superprovenance", "temporal_view", scalability.temporal_view.strategy) && <div role="status">{unavailableMessage}</div>}
+            {aggregateUnavailable && <div className="scalable-playground-page__strategy-alert" style={strategyAlertStyle} role="status">{aggregateUnavailable}</div>}
+            {temporalHistoryVisible && unavailable && <div className="scalable-playground-page__strategy-alert" style={strategyAlertStyle} role="status">{unavailable}</div>}
             {children}
         </SuperProvenanceWidget>
     </div>;
@@ -265,10 +285,11 @@ export default function ScalablePlaygroundPage() {
     const [mode, setMode] = useState("interaction");
     const [settings, setSettings] = useState(createScalabilitySettings);
     const [appliedSettings, setAppliedSettings] = useState(settings);
-    const { errors } = buildScalability(settings, mode);
+    const [selectedCount, setSelectedCount] = useState(0);
     const [simulation, setSimulation] = useState(() => createSimulatedProvenance(0));
     const autoRows = useMemo(() => new Map(), [mode, simulation]);
-    const scalability = useMemo(() => buildScalability(appliedSettings, mode, autoRows).scalability, [appliedSettings, mode, autoRows]);
+    const { scalability, linkedFocus } = useMemo(() => buildScalability(appliedSettings, mode, autoRows), [appliedSettings, mode, autoRows]);
+    const { errors } = buildScalability(settings, mode);
     const changeSettings = next => {
         setSettings(next);
         if (!buildScalability(next, mode).errors.length) setAppliedSettings(next);
@@ -278,38 +299,36 @@ export default function ScalablePlaygroundPage() {
         setMode(nextMode);
         if (!buildScalability(settings, nextMode).errors.length) setAppliedSettings(settings);
     };
-    const [interactions, setInteractions] = useState(0);
     const [loading, setLoading] = useState(false);
-    const appliedCount = useRef(0);
-    const pendingCount = useRef(null);
-    const timer = useRef(null);
+    const [applyError, setApplyError] = useState(false);
+    const applyFrame = useRef(null);
+    const hasPendingChanges = selectedCount !== simulation.count;
+    const showScalabilityWarning = selectedCount > 100;
+    const formattedSelection = selectedCount.toLocaleString("en-US");
 
-    useEffect(() => () => window.clearTimeout(timer.current), []);
+    useEffect(() => () => window.cancelAnimationFrame(applyFrame.current), []);
 
-    const commitInteractions = event => {
-        const count = Number(event.currentTarget.value);
-        if (count === pendingCount.current || (pendingCount.current === null && count === appliedCount.current)) return;
-        window.clearTimeout(timer.current);
-        if (count === appliedCount.current) {
-            pendingCount.current = null;
-            setLoading(false);
-            return;
-        }
-        pendingCount.current = count;
-        setLoading(true);
-        timer.current = window.setTimeout(() => {
-            setSimulation(createSimulatedProvenance(count, { mode }));
-            appliedCount.current = count;
-            pendingCount.current = null;
-            setLoading(false);
-        }, 0);
+    const selectInteractions = count => {
+        setSelectedCount(count);
+        setApplyError(false);
     };
 
-    const cancelInteractions = () => {
-        window.clearTimeout(timer.current);
-        pendingCount.current = null;
-        setInteractions(appliedCount.current);
-        setLoading(false);
+    const applyInteractions = () => {
+        if (loading || !hasPendingChanges) return;
+        setApplyError(false);
+        setLoading(true);
+        applyFrame.current = window.requestAnimationFrame(() => {
+            applyFrame.current = window.requestAnimationFrame(() => {
+                try {
+                    setSimulation(createSimulatedProvenance(selectedCount, { mode }));
+                } catch (error) {
+                    console.error("Could not generate simulated interactions", error);
+                    setApplyError(true);
+                } finally {
+                    setLoading(false);
+                }
+            });
+        });
     };
 
     const widgets = useMemo(() => (
@@ -343,34 +362,46 @@ export default function ScalablePlaygroundPage() {
                                 <span>Time</span>
                             </div>
                         </div>
-                        <div className="case-control">
-                            <label htmlFor="scale-count" className="scalable-playground-page__count-label">
-                                Interactions
-                                <output htmlFor="scale-count">{interactions.toLocaleString("en-US")}</output>
-                            </label>
+                        <div className="case-control scalable-playground-page__count-control">
+                            <div className="scalable-playground-page__applied-count" role="status">
+                                Interactions Applied: <strong>{simulation.count.toLocaleString("en-US")}</strong> per widget
+                            </div>
+                            <div className="scalable-playground-page__count-selection" aria-hidden="true">{formattedSelection}</div>
                             <input
                                 className="scalable-playground-page__count"
                                 id="scale-count"
                                 type="range"
                                 min="0"
-                                max="5000"
+                                max={MAX_SIMULATED_INTERACTIONS}
                                 step="50"
-                                value={interactions}
-                                onInput={event => setInteractions(Number(event.currentTarget.value))}
-                                onPointerDown={event => event.currentTarget.setPointerCapture(event.pointerId)}
-                                onPointerUp={commitInteractions}
-                                onPointerCancel={cancelInteractions}
-                                onKeyDown={event => {
-                                    if (event.key === "Escape") cancelInteractions();
-                                }}
-                                onKeyUp={event => {
-                                    if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown"].includes(event.key)) {
-                                        commitInteractions(event);
-                                    }
-                                }}
-                                onBlur={commitInteractions}
+                                value={selectedCount}
+                                disabled={loading}
+                                onChange={event => selectInteractions(event.currentTarget.valueAsNumber)}
                             />
-                            <div className="scalable-playground-page__range-labels"><span>0</span><span>5,000</span></div>
+                            <div className="scalable-playground-page__range-labels"><span>0</span><span>{MAX_SIMULATED_INTERACTIONS.toLocaleString("en-US")}</span></div>
+                            <div className="scalable-playground-page__count-presets" role="group" aria-label="Interaction count shortcuts">
+                                {[50, 100, 200, 500, 1000, 10000].map(count => (
+                                    <button
+                                        key={count}
+                                        type="button"
+                                        disabled={loading}
+                                        aria-pressed={selectedCount === count}
+                                        onClick={() => selectInteractions(count)}
+                                    >{count.toLocaleString("en-US")}</button>
+                                ))}
+                            </div>
+                            {showScalabilityWarning && <div className="alert alert-warning" role="alert">
+                                Tip: Adjust scalability settings to reduce lag and clutter.
+                            </div>}
+                            {applyError && <div className="scalable-playground-page__count-error" role="alert">
+                                Couldn’t apply. Try again.
+                            </div>}
+                            <button
+                                className="scalable-playground-page__confirm-count"
+                                type="button"
+                                disabled={loading || !hasPendingChanges}
+                                onClick={applyInteractions}
+                            >{loading ? "Applying…" : "Confirm"}</button>
                         </div>
                         <ScalablePlaygroundSettings value={settings} onChange={changeSettings} errors={errors} mode={mode} autoRows={autoRows} />
                     </div>
@@ -379,7 +410,7 @@ export default function ScalablePlaygroundPage() {
                     <h2>Super Provenance Widgets</h2>
                     <div className="case-study-visualization__canvas" aria-busy={loading}>
                         {loading && <div role="status">Loading…</div>}
-                        <ProvenanceProvider linkedFocus={scalability.temporal_view.strategy === "zoom_in" && appliedSettings.temporal.zoom.cross_filtering}>
+                        <ProvenanceProvider crossFilter={linkedFocus}>
                             {widgets}
                         </ProvenanceProvider>
                     </div>
