@@ -8,23 +8,22 @@ import {
     createScalabilitySettings,
     effectiveScalability,
     strategyAvailabilityMessage,
-    updateBinning,
 } from "./scalablePlaygroundScalability.js";
 
-function forWidget(settings, mode) {
-    const { scalability, errors } = buildScalability(settings, mode);
+function forWidget(settings) {
+    const { scalability, errors } = buildScalability(settings);
     assert.deepEqual(errors, []);
     return id => effectiveScalability(id, scalability);
 }
 
-test("Input Text supports automatic and manual charts independently of aggregate binning", () => {
+test("Input Text falls back to None for aggregate binning and keeps temporal smoothing", () => {
     const settings = createScalabilitySettings();
     settings.aggregate.strategy = "binning";
     settings.temporal.strategy = "smoothing";
     for (const mode of ["auto", "scatter", "bar", "heatmap"]) {
         settings.temporal.text = { auto: mode === "auto", mode: mode === "auto" ? "bar" : mode, zoom: false };
         const text = forWidget(settings)("input-text");
-        assert.deepEqual(text.aggregate_view, { strategy: "binning" });
+        assert.deepEqual(text.aggregate_view, { strategy: "none" });
         assert.deepEqual(text.temporal_view, { strategy: "smoothing", smoothing_options: { text_mode: mode } });
     }
 });
@@ -34,7 +33,7 @@ test("text zoom stays local and other widgets keep their own smoothing options",
     settings.temporal.strategy = "smoothing";
     settings.temporal.text.zoom = true;
     settings.temporal.smoothing.method = "gaussian";
-    const widget = forWidget(settings, "time");
+    const widget = forWidget(settings);
     for (const id of ["single-slider", "range-slider", "superprovenance"]) {
         const view = widget(id).temporal_view;
         assert.equal(view.smoothing_options.method.type, "gaussian");
@@ -50,14 +49,13 @@ test("slider windows coexist with temporal strategies and never reach text input
     const settings = createScalabilitySettings();
     settings.aggregate.strategy = "window";
     settings.temporal.strategy = "binning";
-    settings.temporal.binning.auto = false;
-    const widget = forWidget(settings, "time");
+    const widget = forWidget(settings);
     assert.deepEqual(settings.aggregate.window, { window_size: 50, window_start: 0 });
     assert.deepEqual(createScalabilityAction("window").window, settings.aggregate.window);
     assert.deepEqual(widget("single-slider").aggregate_view.window_options, settings.aggregate.window);
     assert.deepEqual(widget("input-text").aggregate_view, { strategy: "none" });
     assert.deepEqual(widget("radiobutton-group").temporal_view.binning_options,
-        { auto_binning: false, bin_width: 170, gap_px: 24 });
+        { algorithm: "defined_interval", defined_bin_interval: 5 });
 });
 
 test("standard zoom preserves cross filtering and respects threshold and Off", () => {
@@ -78,23 +76,36 @@ test("standard zoom preserves cross filtering and respects threshold and Off", (
     assert.equal(buildScalability(settings).linkedFocus, false);
 });
 
-test("first manual switch preserves each timeline, later switches keep custom limits", () => {
+test("unsupported binning falls back to None and warns only for the affected view", () => {
     const settings = createScalabilitySettings();
-    const { temporal } = settings;
-    temporal.strategy = "binning";
-    const rows = new Map();
-    const options = id => effectiveScalability(id, buildScalability(settings, "interaction", rows).scalability).temporal_view.binning_options;
-    options("radiobutton-group").on_auto_bins("Cheese", { span: 9, gap: 2.3, starts: [1, 12] });
-    options("single-select-dropdown").on_auto_bins("Paris", { span: 5, gap: 4, starts: [2, 8] });
-    const change = patch => { temporal.binning = updateBinning(temporal.binning, patch, "interaction", rows); };
-    change({ auto: false });
-    assert.deepEqual(options("radiobutton-group"), { auto_binning: false, bin_width: 9, gap_px: 4, bin_starts: [1, 12] });
-    assert.deepEqual(options("single-select-dropdown").bin_starts, [2, 8]);
-    change({ interaction: 3, gap: 0 });
-    change({ auto: true });
-    assert.deepEqual(options("radiobutton-group"), { auto_binning: true });
-    change({ auto: false });
-    assert.deepEqual(options("radiobutton-group"), { auto_binning: false, bin_width: 3, gap_px: 0 });
+    for (const view of [settings.aggregate, settings.temporal]) {
+        Object.assign(view, { strategy: "binning", algorithm: "quantile", binCount: 4 });
+    }
+    const { scalability } = buildScalability(settings);
+    const widgets = ["single-slider", "range-slider", "input-text", "checkbox-group",
+        "radiobutton-group", "single-select-dropdown", "multi-select-dropdown", "superprovenance"];
+    const supported = {
+        aggregate_view: ["single-slider", "range-slider"],
+        temporal_view: ["radiobutton-group", "single-select-dropdown"],
+    };
+    const none = { strategy: "none" };
+    for (const id of widgets) {
+        const effective = effectiveScalability(id, scalability);
+        const disabled = effectiveScalability(id, { aggregate_view: none, temporal_view: none });
+        for (const [view, ids] of Object.entries(supported)) {
+            const label = id + " " + view;
+            const warning = strategyAvailabilityMessage(id, view, scalability[view]);
+            if (ids.includes(id)) {
+                assert.deepEqual(effective[view], { strategy: "binning", binning_options: { algorithm: "quantile", bin_count: 4 } }, label);
+                assert.equal(warning, null, label);
+            } else {
+                assert.deepEqual(effective[view], none, label);
+                assert.equal(warning, "Selected scalability strategy not supported in " + view.replace("_", " "), label);
+            }
+            assert.deepEqual(disabled[view], none, label);
+            assert.equal(strategyAvailabilityMessage(id, view, none), null, label);
+        }
+    }
 });
 
 test("Composite serializes rules in precedence order and keeps a separate default", () => {
@@ -153,5 +164,31 @@ test("recording mode does not change standalone or Composite clipping triggers",
         assert.deepEqual(errors, []);
         assert.deepEqual(scalability.aggregate_view.clipping_options.trigger, { type: "interaction" });
         assert.deepEqual(scalability.temporal_view.default[0].clipping_options.trigger, { type: "time", threshold: 120 });
+    }
+});
+
+test("both views send only active BinGuru parameters and enforce positive integers", () => {
+    for (const name of ["aggregate", "temporal"]) {
+        const settings = createScalabilitySettings();
+        const view = settings[name];
+        view.strategy = "binning";
+        const id = name === "aggregate" ? "range-slider" : "radiobutton-group";
+        const options = () => forWidget(settings)(id)[name + "_view"].binning_options;
+        assert.deepEqual(options(), { algorithm: "defined_interval", defined_bin_interval: 5 });
+        for (const n of [-1, 0, 0.5, 1.5, NaN]) {
+            view.definedBinInterval = n;
+            assert.match(buildScalability(settings).errors[0], /interval/);
+        }
+        for (const algorithm of ["equal_interval", "geometric_interval", "quantile"]) {
+            view.algorithm = algorithm;
+            for (const n of [-1, 0, 0.5, 1.5, 101]) {
+                view.binCount = n;
+                assert.match(buildScalability(settings).errors[0], /bin count/);
+            }
+            view.binCount = 4;
+            assert.deepEqual(options(), { algorithm, bin_count: 4 });
+        }
+        view.algorithm = "percentile";
+        assert.deepEqual(options(), { algorithm: "percentile" });
     }
 });

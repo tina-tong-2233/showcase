@@ -1,4 +1,4 @@
-import { actionStrategies, createCondition, createRule, createScalabilityAction, updateBinning } from "./scalablePlaygroundScalability";
+import { actionStrategies, binAlgorithms, binInteger, createCondition, createRule, createScalabilityAction } from "./scalablePlaygroundScalability";
 
 function Field({ label, children }) {
     return <label className="scalable-playground-page__field"><span className="scalable-playground-page__field-label">{label}</span>{children}</label>;
@@ -51,16 +51,29 @@ function TextSmoothingFields({ value, onChange }) {
     </fieldset>;
 }
 
-function TemporalBinningFields({ value, onChange, mode, autoRows }) {
-    const change = patch => onChange(updateBinning(value, patch, mode, autoRows));
+function BinNumber({ label, value, onChange, disabled = false, max }) {
+    return <Field label={label}>
+        <input type="number" min={1} step={1} max={max} disabled={disabled}
+            value={binInteger(value) ? value : ""}
+            onChange={event => {
+                const n = event.target.valueAsNumber;
+                onChange(binInteger(n) && (!max || n <= max) ? n : NaN);
+            }} />
+    </Field>;
+}
+
+function BinningFields({ value, onChange, temporal, mode }) {
+    const defined = value.algorithm === "defined_interval";
+    const percentile = value.algorithm === "percentile";
     return <div className="scalable-playground-page__parameter-branch">
-        <label className="scalable-playground-page__check-row">
-            <input type="checkbox" checked={value.auto} onChange={event => change({ auto: event.target.checked })} /> Auto binning
-        </label>
-        {!value.auto && <>
-            <NumberField label={mode === "time" ? "Bin width · seconds" : "Bin width · interactions"} min={0} step={mode === "time" ? "any" : 1} value={value[mode]} onChange={width => change({ [mode]: width })} />
-            <NumberField label="Maximum gap · px" min={0} value={value.gap} onChange={gap => change({ gap })} />
-        </>}
+        {!temporal && <p>Applies to Single Slider and Range Slider only.</p>}
+        <Field label="Algorithm"><select value={value.algorithm} onChange={event => onChange({ ...value, algorithm: event.target.value })}>
+            {Object.entries(binAlgorithms).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
+        </select></Field>
+        <BinNumber label="Bin Count" max={100} value={percentile ? 6 : value.binCount} disabled={defined || percentile}
+            onChange={binCount => onChange({ ...value, binCount })} />
+        <BinNumber label={temporal ? "Defined Bin Interval · " + (mode === "time" ? "seconds" : "interactions") : "Defined Bin Interval"}
+            value={value.definedBinInterval} disabled={!defined} onChange={definedBinInterval => onChange({ ...value, definedBinInterval })} />
     </div>;
 }
 
@@ -84,11 +97,11 @@ function ZoomFields({ value, onChange, temporal, composite = false }) {
     </div>;
 }
 
-function SettingsSection({ title, children }) {
-    return <details className="scalable-playground-page__section"><summary>{title}</summary><div className="scalable-playground-page__section-body">{children}</div></details>;
+function SettingsSection({ title, strategy, children }) {
+    return <details className="scalable-playground-page__section"><summary>{title} · {strategyLabels[strategy]}</summary><div className="scalable-playground-page__section-body">{children}</div></details>;
 }
 
-const strategyLabels = { clipping: "Clipping", smoothing: "Smoothing", zoom_in: "Zoom In", window: "Window" };
+const strategyLabels = { none: "None", binning: "Binning", composite: "Composite", clipping: "Clipping", smoothing: "Smoothing", zoom_in: "Zoom In", window: "Window" };
 
 function StrategyFields({ value, onChange, temporal, composite = false }) {
     const window = value.window;
@@ -181,8 +194,8 @@ function CompositeFields({ value, onChange, temporal }) {
     </div>;
 }
 
-function ViewSettings({ value, onChange, mode, autoRows, temporal = false }) {
-    return <SettingsSection title={temporal ? "Temporal View" : "Aggregate View"}>
+function ViewSettings({ value, onChange, mode, temporal = false }) {
+    return <SettingsSection strategy={value.strategy} title={temporal ? "Temporal View" : "Aggregate View"}>
         <Field label="Strategy"><select value={value.strategy} onChange={event => onChange({ ...value, strategy: event.target.value })}>
             <option value="none">None</option>{temporal && <option value="zoom_in">Zoom In</option>}<option value="clipping">Clipping</option><option value="smoothing">Smoothing</option>
             <option value="binning">Binning</option>{!temporal && <option value="window">Window</option>}<option value="composite">Composite</option>
@@ -192,18 +205,14 @@ function ViewSettings({ value, onChange, mode, autoRows, temporal = false }) {
             <CompositeFields temporal={temporal} value={value.composite} onChange={composite => onChange({ ...value, composite })} />
         </> : <StrategyFields temporal={temporal} value={value} onChange={onChange} />}
         {temporal && value.strategy === "smoothing" && <TextSmoothingFields value={value.text} onChange={text => onChange({ ...value, text })} />}
-        {temporal && value.strategy === "binning" && <TemporalBinningFields value={value.binning} onChange={binning => onChange({ ...value, binning })} mode={mode} autoRows={autoRows} />}
-        {!temporal && value.strategy === "binning" && <div className="scalable-playground-page__parameter-branch">
-            <p>Bin width applies to both sliders. Input Text groups searches by length.</p>
-            <NumberField label="Bin width" min={0} step="any" value={value.binWidth} onChange={binWidth => onChange({ ...value, binWidth })} />
-        </div>}
+        {value.strategy === "binning" && <BinningFields value={value} onChange={onChange} temporal={temporal} mode={mode} />}
     </SettingsSection>;
 }
 
-export default function ScalablePlaygroundSettings({ value, onChange, errors, mode, autoRows }) {
+export default function ScalablePlaygroundSettings({ value, onChange, errors, mode }) {
     return <>
         <ViewSettings value={value.aggregate} onChange={aggregate => onChange({ ...value, aggregate })} />
-        <ViewSettings temporal mode={mode} autoRows={autoRows} value={value.temporal} onChange={temporal => onChange({ ...value, temporal })} />
+        <ViewSettings temporal mode={mode} value={value.temporal} onChange={temporal => onChange({ ...value, temporal })} />
         {errors.length > 0 && <div role="alert">{errors.map(error => <div key={error}>{error}</div>)}</div>}
     </>;
 }

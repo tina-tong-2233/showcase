@@ -34,13 +34,28 @@ const actionDefaults = strategy => ({
 
 export const createScalabilityAction = strategy => ({ id: editorId(), ...actionDefaults(strategy) });
 
-const viewDefaults = strategy => ({ ...actionDefaults(strategy), composite: { rules: [], default: [] } });
+export const binAlgorithms = {
+    defined_interval: "Defined Interval",
+    equal_interval: "Equal Interval",
+    geometric_interval: "Geometric Interval",
+    quantile: "Quantile",
+    percentile: "Percentile",
+};
+
+export const binInteger = value => Number.isSafeInteger(value) && value >= 1;
+
+const viewDefaults = strategy => ({
+    ...actionDefaults(strategy),
+    composite: { rules: [], default: [] },
+    algorithm: "defined_interval",
+    definedBinInterval: 5,
+    binCount: 10,
+});
 
 export const createScalabilitySettings = () => ({
-    aggregate: { ...viewDefaults("none"), binWidth: 5 },
+    aggregate: viewDefaults("none"),
     temporal: {
         ...viewDefaults("zoom_in"),
-        binning: { auto: true, interaction: 17, time: 170, gap: 24 },
         text: { auto: true, mode: "scatter", zoom: false },
     },
 });
@@ -50,23 +65,7 @@ const integer = value => Number.isInteger(value) && value > 0;
 const validTrigger = trigger => integer(trigger[trigger.type]);
 const threshold = trigger => ({ type: trigger.type, threshold: trigger[trigger.type] });
 
-export function updateBinning(bin, patch, mode, rows) {
-    const next = { ...bin, ...patch };
-    if (patch.auto === undefined) delete next.initialRows;
-    if (patch.auto !== false || bin.initialized) return next;
-    next.initialized = true;
-    if (!rows?.size) return next;
-    const snapshots = [...rows.values()];
-    const span = Math.max(...snapshots.map(row => row.span));
-    if (span > 0) {
-        next[mode] = Number(span.toFixed(3));
-        next.gap = Math.ceil(Math.max(...snapshots.map(row => row.gap)));
-        next.initialRows = rows;
-    }
-    return next;
-}
-
-export function buildScalability(settings, mode = "interaction", autoRows) {
+export function buildScalability(settings) {
     const errors = [];
     const buildCondition = (condition, title) => {
         if (condition.type === "all" || condition.type === "any") {
@@ -89,14 +88,16 @@ export function buildScalability(settings, mode = "interaction", autoRows) {
             result.clipping_options = { trigger: view.clipping.automatic ? { type: view.clipping.type } : threshold(view.clipping) };
         }
         if (!composite && view.strategy === "binning") {
-            if (temporal) {
-                const { auto, gap, [mode]: width } = view.binning;
-                if (!auto && width !== 0 && !(mode === "time" ? positive(width) : integer(width))) errors.push(title + ": enter a non-negative bin width (whole interactions or seconds).");
-                if (!auto && !(Number.isFinite(gap) && gap >= 0)) errors.push(title + ": maximum gap must be zero or greater.");
-                result.binning_options = auto ? { auto_binning: true } : { auto_binning: false, bin_width: width, gap_px: gap };
+            const { algorithm, binCount, definedBinInterval } = view;
+            if (algorithm === "defined_interval") {
+                if (!binInteger(definedBinInterval)) errors.push(title + ": defined bin interval must be a positive integer.");
+                result.binning_options = { algorithm, defined_bin_interval: definedBinInterval };
+            } else if (algorithm === "percentile") {
+                result.binning_options = { algorithm };
             } else {
-                if (!(Number.isFinite(view.binWidth) && view.binWidth >= 0)) errors.push(title + ": bin width must be zero or greater.");
-                result.binning_options = { bin_width: view.binWidth };
+                if (!Object.hasOwn(binAlgorithms, algorithm)) errors.push(title + ": unknown binning algorithm.");
+                if (!binInteger(binCount) || binCount > 100) errors.push(title + ": bin count must be an integer from 1 to 100.");
+                result.binning_options = { algorithm, bin_count: binCount };
             }
         }
         if (view.strategy === "smoothing") {
@@ -156,11 +157,6 @@ export function buildScalability(settings, mode = "interaction", autoRows) {
         };
     };
     const scalability = { aggregate_view: buildView(settings.aggregate, false), temporal_view: buildView(settings.temporal, true) };
-    if (autoRows && settings.temporal.strategy === "binning") {
-        const bin = settings.temporal.binning;
-        if (bin.auto && !bin.initialized) scalability.captureRows = autoRows;
-        if (!bin.auto && bin.initialRows === autoRows) scalability.initialRows = autoRows;
-    }
     const linkedFocus = settings.temporal.zoom.cross_filtering && viewActions(scalability.temporal_view).some(action => action.strategy === "zoom_in" && action.zoom_in_options.visibility !== "off");
     return { scalability, linkedFocus, errors };
 }
@@ -174,7 +170,7 @@ export function supportsStrategy(id, view, strategy, composite = false) {
     if (strategy === "window") return view === "aggregate_view" && isSlider(id);
     if (strategy === "binning") return !composite && (view === "temporal_view"
         ? id === "single-select-dropdown" || id === "radiobutton-group"
-        : isSlider(id) || id === "input-text");
+        : isSlider(id));
     if (id === "superprovenance") return strategy === "clipping" || (view === "temporal_view" && ["smoothing", "zoom_in"].includes(strategy));
     if (isSlider(id)) return view === "temporal_view" || strategy !== "zoom_in";
     if (view === "aggregate_view") return strategy === "clipping";
@@ -187,17 +183,6 @@ export function effectiveScalability(id, scalability) {
         const adapt = action => {
             const result = { ...action };
             if (!isSlider(id)) delete result.window_options;
-            if (result.strategy === "binning") {
-                if (id === "input-text") delete result.binning_options;
-                if (view === "temporal_view" && scalability.captureRows) result.binning_options = {
-                    ...result.binning_options,
-                    on_auto_bins: (value, row) => scalability.captureRows.set(id + ":" + value, { ...row, id }),
-                };
-                if (view === "temporal_view" && scalability.initialRows) result.binning_options = {
-                    ...result.binning_options,
-                    bin_starts: [...scalability.initialRows.values()].filter(row => row.id === id).flatMap(row => row.starts),
-                };
-            }
             if (result.strategy === "zoom_in" && !isSlider(id)) result.zoom_in_options = { ...result.zoom_in_options, modes: ["interactions"] };
             if (result.smoothing_options && view === "temporal_view") {
                 const { text_mode, ...options } = result.smoothing_options;

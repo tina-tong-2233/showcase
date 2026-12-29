@@ -287,18 +287,13 @@ export default function ScalablePlaygroundPage() {
     const [appliedSettings, setAppliedSettings] = useState(settings);
     const [selectedCount, setSelectedCount] = useState(0);
     const [simulation, setSimulation] = useState(() => createSimulatedProvenance(0));
-    const autoRows = useMemo(() => new Map(), [mode, simulation]);
-    const { scalability, linkedFocus } = useMemo(() => buildScalability(appliedSettings, mode, autoRows), [appliedSettings, mode, autoRows]);
-    const { errors } = buildScalability(settings, mode);
+    const { scalability, linkedFocus } = useMemo(() => buildScalability(appliedSettings), [appliedSettings]);
+    const { errors } = buildScalability(settings);
     const changeSettings = next => {
         setSettings(next);
-        if (!buildScalability(next, mode).errors.length) setAppliedSettings(next);
+        if (!buildScalability(next).errors.length) setAppliedSettings(next);
     };
-    const toggleMode = () => {
-        const nextMode = mode === "time" ? "interaction" : "time";
-        setMode(nextMode);
-        if (!buildScalability(settings, nextMode).errors.length) setAppliedSettings(settings);
-    };
+    const toggleMode = () => setMode(mode === "time" ? "interaction" : "time");
     const [loading, setLoading] = useState(false);
     const [applyError, setApplyError] = useState(false);
     const applyFrame = useRef(null);
@@ -403,7 +398,7 @@ export default function ScalablePlaygroundPage() {
                                 onClick={applyInteractions}
                             >{loading ? "Applying…" : "Confirm"}</button>
                         </div>
-                        <ScalablePlaygroundSettings value={settings} onChange={changeSettings} errors={errors} mode={mode} autoRows={autoRows} />
+                        <ScalablePlaygroundSettings value={settings} onChange={changeSettings} errors={errors} mode={mode} />
                     </div>
                 </aside>
                 <section className="case-study-visualization" aria-label="Widget playground">
