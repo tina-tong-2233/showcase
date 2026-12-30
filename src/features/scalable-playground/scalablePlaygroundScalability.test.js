@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+    actionStrategies,
     buildScalability,
+    canSelectActionStrategy,
     createCondition,
     createRule,
     createScalabilityAction,
@@ -226,8 +228,79 @@ test("Composite drops unsupported actions without dropping the rule or text zoom
     assert.match(strategyAvailabilityMessage("input-text", "temporal_view", scalability.temporal_view), /not supported in temporal view/);
     assert.equal(strategyAvailabilityMessage("single-slider", "temporal_view", scalability.temporal_view), null);
     assert.deepEqual(effectiveScalability("single-slider", scalability).aggregate_view.default[0].window_options, settings.aggregate.window);
-    settings.temporal.composite.default = [createScalabilityAction("binning")];
+    settings.temporal.composite.default = [createScalabilityAction("window")];
     assert.match(buildScalability(settings).errors[0], /strategy is not allowed/);
+});
+
+test("Composite serializes Binning per branch with Clipping, Zoom In, and Window", () => {
+    const settings = createScalabilitySettings();
+    settings.aggregate.strategy = settings.temporal.strategy = "composite";
+    const automatic = createScalabilityAction("binning");
+    const manual = { ...createScalabilityAction("binning"), autoBinning: false, algorithm: "quantile", binCount: 4 };
+    const rule = createRule();
+    rule.apply = [createScalabilityAction("clipping"), manual, createScalabilityAction("zoom_in")];
+    settings.temporal.composite.rules = [rule];
+    settings.temporal.composite.default = [automatic];
+    settings.aggregate.composite.default = [createScalabilityAction("clipping"), createScalabilityAction("binning"), createScalabilityAction("window")];
+
+    const { scalability, errors } = buildScalability(settings);
+    assert.deepEqual(errors, []);
+    assert.deepEqual(scalability.temporal_view.rules[0].apply.map(action => action.strategy), ["clipping", "binning", "zoom_in"]);
+    assert.deepEqual(scalability.temporal_view.rules[0].apply[1], { strategy: "binning", binning_options: { algorithm: "quantile", bin_count: 4 } });
+    assert.deepEqual(scalability.temporal_view.default, [{ strategy: "binning", binning_options: { auto_binning: true } }]);
+    assert.deepEqual(scalability.aggregate_view.default.map(action => action.strategy), ["clipping", "binning", "window"]);
+    assert.deepEqual(scalability.aggregate_view.default[1].binning_options, { algorithm: "defined_interval", defined_bin_interval: 5 });
+
+    manual.binCount = 101;
+    assert.match(buildScalability(settings).errors[0], /Temporal View \/ Rule 1 \/ Apply \/ Action 2: bin count/);
+});
+
+test("Composite only blocks Binning and Smoothing in the same branch", () => {
+    const applied = createScalabilitySettings();
+    for (const [view, temporal] of [["temporal", true], ["aggregate", false]]) {
+        const settings = createScalabilitySettings();
+        settings[view].strategy = "composite";
+        const rule = createRule();
+        const binning = createScalabilityAction("binning");
+        const smoothing = createScalabilityAction("smoothing");
+        const clipping = createScalabilityAction("clipping");
+        const viewport = createScalabilityAction(temporal ? "zoom_in" : "window");
+        assert.equal(canSelectActionStrategy("smoothing", [binning]), false);
+        assert.equal(canSelectActionStrategy("binning", [smoothing]), false);
+        assert.equal(canSelectActionStrategy("smoothing", [binning], binning.id), true);
+        assert.equal(canSelectActionStrategy("binning", [binning, clipping], clipping.id), false);
+        assert.equal(actionStrategies(temporal).some(strategy => canSelectActionStrategy(strategy, [binning, clipping, viewport])), false);
+
+        settings[view].composite.rules = [rule];
+        settings[view].composite.default = [smoothing];
+        rule.apply = [binning];
+        assert.deepEqual(buildScalability(settings).errors, []);
+        rule.apply = [binning, smoothing];
+        assert.match(buildScalability(settings).errors[0], /Rule 1 \/ Apply \/ Action 2: Binning and Smoothing/);
+        assert.equal(updateAppliedSettings(applied, settings)[view], applied[view]);
+        rule.apply = [];
+        settings[view].composite.default = [smoothing, binning];
+        assert.match(buildScalability(settings).errors[0], /Default \/ Action 2: Binning and Smoothing/);
+    }
+});
+
+test("Composite Binning follows the widget support matrix without removing other actions", () => {
+    const settings = createScalabilitySettings();
+    settings.aggregate.strategy = settings.temporal.strategy = "composite";
+    settings.temporal.composite.default = [createScalabilityAction("binning"), createScalabilityAction("zoom_in")];
+    const rule = createRule();
+    rule.apply = [createScalabilityAction("clipping"), createScalabilityAction("binning"), createScalabilityAction("window")];
+    settings.aggregate.composite.rules = [rule];
+    const { scalability } = buildScalability(settings);
+    for (const id of ["single-slider", "range-slider", "input-text", "checkbox-group", "radiobutton-group", "single-select-dropdown", "multi-select-dropdown", "superprovenance"]) {
+        const slider = id.endsWith("-slider");
+        const effective = effectiveScalability(id, scalability);
+        assert.deepEqual(effective.temporal_view.default.map(action => action.strategy), slider ? ["zoom_in"] : ["binning", "zoom_in"], id);
+        assert.deepEqual(effective.aggregate_view.rules[0].when, { interactions: { gte: 50 } }, id);
+        assert.deepEqual(effective.aggregate_view.rules[0].apply.map(action => action.strategy), slider ? ["clipping", "binning", "window"] : ["clipping"], id);
+        assert.equal(Boolean(strategyAvailabilityMessage(id, "temporal_view", scalability.temporal_view)), slider, id);
+        assert.equal(Boolean(strategyAvailabilityMessage(id, "aggregate_view", scalability.aggregate_view)), !slider, id);
+    }
 });
 
 test("recording mode does not change standalone or Composite clipping triggers", () => {

@@ -2,7 +2,14 @@ const triggerDefaults = () => ({ type: "interaction", automatic: true, interacti
 let nextEditorId = 0;
 const editorId = () => `scalability-${++nextEditorId}`;
 
-export const actionStrategies = temporal => temporal ? ["clipping", "smoothing", "zoom_in"] : ["clipping", "smoothing", "window"];
+export const actionStrategies = temporal => ["clipping", "smoothing", temporal ? "zoom_in" : "window", "binning"];
+
+const conflictingStrategy = { binning: "smoothing", smoothing: "binning" };
+
+export function canSelectActionStrategy(strategy, actions, actionId) {
+    return !actions.some(action => (actionId === undefined || action.id !== actionId)
+        && (action.strategy === strategy || action.strategy === conflictingStrategy[strategy]));
+}
 
 export const createCondition = (type = "comparison") => ({
     id: editorId(), type, metric: "interactions", operator: "gte", value: 50,
@@ -13,6 +20,10 @@ export const createRule = () => ({ id: editorId(), when: createCondition(), appl
 
 const actionDefaults = strategy => ({
     strategy,
+    algorithm: "defined_interval",
+    definedBinInterval: 5,
+    binCount: 10,
+    autoBinning: true,
     window: { window_size: 50, window_start: 0 },
     clipping: triggerDefaults(),
     smoothing: {
@@ -47,17 +58,11 @@ export const binInteger = value => Number.isSafeInteger(value) && value >= 1;
 const viewDefaults = strategy => ({
     ...actionDefaults(strategy),
     composite: { rules: [], default: [] },
-    algorithm: "defined_interval",
-    definedBinInterval: 5,
-    binCount: 10,
 });
 
 export const createScalabilitySettings = () => ({
     aggregate: viewDefaults("none"),
-    temporal: {
-        ...viewDefaults("zoom_in"),
-        autoBinning: true,
-    },
+    temporal: viewDefaults("zoom_in"),
 });
 
 const positive = value => Number.isFinite(value) && value > 0;
@@ -96,7 +101,7 @@ function buildScalabilityView(view, temporal) {
             if (!view.clipping.automatic && !validTrigger(view.clipping)) errors.push(title + ": threshold must be a positive integer.");
             result.clipping_options = { trigger: view.clipping.automatic ? { type: view.clipping.type } : threshold(view.clipping) };
         }
-        if (!composite && view.strategy === "binning") {
+        if (view.strategy === "binning") {
             const { algorithm, binCount, definedBinInterval } = view;
             if (temporal && view.autoBinning) {
                 result.binning_options = { auto_binning: true };
@@ -148,6 +153,7 @@ function buildScalabilityView(view, temporal) {
             const path = `${title} / Action ${index + 1}`;
             if (!actionStrategies(temporal).includes(action.strategy)) errors.push(path + ": strategy is not allowed in this view.");
             if (seen.has(action.strategy)) errors.push(path + ": duplicate strategy.");
+            if (seen.has(conflictingStrategy[action.strategy])) errors.push(path + ": Binning and Smoothing cannot be combined in the same branch.");
             seen.add(action.strategy);
             return buildAction(action, temporal, path, true);
         });
@@ -189,9 +195,9 @@ export const isSlider = id => ["single-slider", "range-slider"].includes(id);
 export function supportsStrategy(id, view, strategy, composite = false) {
     if (strategy === "none" || strategy === "composite") return true;
     if (strategy === "window") return view === "aggregate_view" && isSlider(id);
-    if (strategy === "binning") return !composite && (view === "temporal_view"
+    if (strategy === "binning") return view === "temporal_view"
         ? ["input-text", "checkbox-group", "radiobutton-group", "single-select-dropdown", "multi-select-dropdown", "superprovenance"].includes(id)
-        : isSlider(id));
+        : isSlider(id);
     if (id === "superprovenance") return strategy === "clipping" || (view === "temporal_view" && ["smoothing", "zoom_in"].includes(strategy));
     if (isSlider(id)) return view === "temporal_view" || strategy !== "zoom_in";
     if (view === "aggregate_view") return strategy === "clipping";

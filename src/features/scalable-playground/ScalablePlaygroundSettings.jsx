@@ -1,5 +1,5 @@
 import { cloneElement, useId, useState } from "react";
-import { actionStrategies, binAlgorithms, binInteger, createCondition, createRule, createScalabilityAction, setSavgolWindow } from "./scalablePlaygroundScalability";
+import { actionStrategies, binAlgorithms, binInteger, canSelectActionStrategy, createCondition, createRule, createScalabilityAction, setSavgolWindow } from "./scalablePlaygroundScalability";
 
 function Field({ label, info, children }) {
     const id = useId();
@@ -138,7 +138,7 @@ function SettingsSection({ title, strategy, children }) {
 
 const strategyLabels = { none: "None", binning: "Binning", composite: "Composite", clipping: "Clipping", smoothing: "Smoothing", zoom_in: "Zoom In", window: "Window" };
 
-function StrategyFields({ value, onChange, temporal, composite = false }) {
+function StrategyFields({ value, onChange, temporal, mode, composite = false }) {
     const window = value.window;
     return <>
         {!temporal && value.strategy === "window" && <div className="scalable-playground-page__field-pair scalable-playground-page__parameter-branch">
@@ -146,6 +146,7 @@ function StrategyFields({ value, onChange, temporal, composite = false }) {
             <NumberField label="Window start" value={window.window_start} min={0} max={100 - window.window_size} onChange={window_start => onChange({ ...value, window: { ...window, window_start } })} />
         </div>}
         {value.strategy === "clipping" && <TriggerFields automatic value={value.clipping} onChange={clipping => onChange({ ...value, clipping })} />}
+        {value.strategy === "binning" && <BinningFields value={value} onChange={onChange} temporal={temporal} mode={mode} />}
         {value.strategy === "smoothing" && <SmoothingFields temporal={temporal} composite={composite} value={value.smoothing} onChange={smoothing => onChange({ ...value, smoothing })} />}
         {value.strategy === "zoom_in" && <ZoomFields temporal={temporal} composite={composite} value={value.zoom} onChange={zoom => onChange({ ...value, zoom })} />}
     </>;
@@ -189,23 +190,23 @@ function ConditionEditor({ value, onChange }) {
     </div>;
 }
 
-function ActionList({ title, value, onChange, temporal }) {
+function ActionList({ title, value, onChange, temporal, mode }) {
     const strategies = actionStrategies(temporal);
-    const nextStrategy = strategies.find(strategy => !value.some(action => action.strategy === strategy));
+    const nextStrategy = strategies.find(strategy => canSelectActionStrategy(strategy, value));
     return <EditorSection title={title}>
         {value.map((action, index) => <EditorSection key={action.id} title={`Action ${index + 1}`} actions={
             <button type="button" aria-label={`Delete action ${index + 1}`} onClick={() => onChange(value.filter(item => item.id !== action.id))}>Delete</button>
         }>
             <Field label="Strategy"><select value={action.strategy} onChange={event => onChange(value.map(item => item.id === action.id ? { ...item, strategy: event.target.value } : item))}>
-                {strategies.map(strategy => <option key={strategy} value={strategy} disabled={value.some(item => item.id !== action.id && item.strategy === strategy)}>{strategyLabels[strategy]}</option>)}
+                {strategies.map(strategy => <option key={strategy} value={strategy} disabled={!canSelectActionStrategy(strategy, value, action.id)}>{strategyLabels[strategy]}</option>)}
             </select></Field>
-            <StrategyFields composite temporal={temporal} value={action} onChange={next => onChange(value.map(item => item.id === next.id ? next : item))} />
+            <StrategyFields composite temporal={temporal} mode={mode} value={action} onChange={next => onChange(value.map(item => item.id === next.id ? next : item))} />
         </EditorSection>)}
         <button type="button" disabled={!nextStrategy} onClick={() => onChange([...value, createScalabilityAction(nextStrategy)])}>Add action</button>
     </EditorSection>;
 }
 
-function CompositeFields({ value, onChange, temporal }) {
+function CompositeFields({ value, onChange, temporal, mode }) {
     const updateRule = rule => onChange({ ...value, rules: value.rules.map(item => item.id === rule.id ? rule : item) });
     const moveRule = (index, direction) => {
         const rules = [...value.rules];
@@ -221,11 +222,11 @@ function CompositeFields({ value, onChange, temporal }) {
                 <button type="button" aria-label={`Delete rule ${index + 1}`} onClick={() => onChange({ ...value, rules: value.rules.filter(item => item.id !== rule.id) })}>Delete</button>
             </>}>
                 <EditorSection title="When"><ConditionEditor value={rule.when} onChange={when => updateRule({ ...rule, when })} /></EditorSection>
-                <ActionList title="Apply" temporal={temporal} value={rule.apply} onChange={apply => updateRule({ ...rule, apply })} />
+                <ActionList title="Apply" temporal={temporal} mode={mode} value={rule.apply} onChange={apply => updateRule({ ...rule, apply })} />
             </EditorSection>)}
             <button type="button" onClick={() => onChange({ ...value, rules: [...value.rules, createRule()] })}>Add rule</button>
         </EditorSection>
-        <ActionList title="Default" temporal={temporal} value={value.default} onChange={actions => onChange({ ...value, default: actions })} />
+        <ActionList title="Default" temporal={temporal} mode={mode} value={value.default} onChange={actions => onChange({ ...value, default: actions })} />
     </div>;
 }
 
@@ -236,9 +237,8 @@ function ViewSettings({ value, onChange, mode, temporal = false }) {
             <option value="binning">Binning</option>{!temporal && <option value="window">Window</option>}<option value="composite">Composite</option>
         </select></Field>
         {value.strategy === "composite"
-            ? <CompositeFields temporal={temporal} value={value.composite} onChange={composite => onChange({ ...value, composite })} />
-            : <StrategyFields temporal={temporal} value={value} onChange={onChange} />}
-        {value.strategy === "binning" && <BinningFields value={value} onChange={onChange} temporal={temporal} mode={mode} />}
+            ? <CompositeFields temporal={temporal} mode={mode} value={value.composite} onChange={composite => onChange({ ...value, composite })} />
+            : <StrategyFields temporal={temporal} mode={mode} value={value} onChange={onChange} />}
     </SettingsSection>;
 }
 
