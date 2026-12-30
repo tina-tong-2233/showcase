@@ -62,10 +62,19 @@ export const createScalabilitySettings = () => ({
 
 const positive = value => Number.isFinite(value) && value > 0;
 const integer = value => Number.isInteger(value) && value > 0;
+const validSavgolWindow = size => integer(size) && size >= 3 && size % 2 === 1;
 const validTrigger = trigger => integer(trigger[trigger.type]);
 const threshold = trigger => ({ type: trigger.type, threshold: trigger[trigger.type] });
 
-export function buildScalability(settings) {
+export function setSavgolWindow(smoothing, windowSize) {
+    const { degree } = smoothing.savgol;
+    return { ...smoothing, savgol: {
+        window_size: windowSize,
+        degree: validSavgolWindow(windowSize) && degree >= windowSize ? windowSize - 1 : degree,
+    } };
+}
+
+function buildScalabilityView(view, temporal) {
     const errors = [];
     const buildCondition = (condition, title) => {
         if (condition.type === "all" || condition.type === "any") {
@@ -106,7 +115,7 @@ export function buildScalability(settings) {
             const smoothing = view.smoothing;
             const options = smoothing[smoothing.method];
             const valid = smoothing.method === "savgol"
-                ? integer(options.window_size) && options.window_size >= 3 && options.window_size % 2 === 1 && integer(options.degree) && options.degree < options.window_size
+                ? validSavgolWindow(options.window_size) && integer(options.degree) && options.degree < options.window_size
                 : smoothing.method === "gaussian"
                     ? positive(options.sigma) && positive(options.truncate)
                     : integer(options.degree) && options.degree <= 5 && Number.isFinite(options.smoothing_factor) && options.smoothing_factor >= 0 && options.smoothing_factor <= 1 && positive(options.knot_spacing);
@@ -142,10 +151,10 @@ export function buildScalability(settings) {
             return buildAction(action, temporal, path, true);
         });
     };
-    const buildView = (view, temporal) => {
-        const title = temporal ? "Temporal View" : "Aggregate View";
-        if (view.strategy !== "composite") return buildAction(view, temporal, title);
-        return {
+    const title = temporal ? "Temporal View" : "Aggregate View";
+    const config = view.strategy !== "composite"
+        ? buildAction(view, temporal, title)
+        : {
             strategy: "composite",
             rules: view.composite.rules.map((rule, index) => ({
                 when: buildCondition(rule.when, `${title} / Rule ${index + 1} / When`),
@@ -153,12 +162,23 @@ export function buildScalability(settings) {
             })),
             default: buildActions(view.composite.default, temporal, `${title} / Default`),
         };
-    };
-    const scalability = { aggregate_view: buildView(settings.aggregate, false), temporal_view: buildView(settings.temporal, true) };
+    return { config, errors };
+}
+
+export function updateAppliedSettings(previous, next) {
+    const aggregate = buildScalabilityView(next.aggregate, false).errors.length ? previous.aggregate : next.aggregate;
+    const temporal = buildScalabilityView(next.temporal, true).errors.length ? previous.temporal : next.temporal;
+    return aggregate === previous.aggregate && temporal === previous.temporal ? previous : { aggregate, temporal };
+}
+
+export function buildScalability(settings) {
+    const aggregate = buildScalabilityView(settings.aggregate, false);
+    const temporal = buildScalabilityView(settings.temporal, true);
+    const scalability = { aggregate_view: aggregate.config, temporal_view: temporal.config };
     const linkedFocus = settings.temporal.strategy === "zoom_in"
         && settings.temporal.zoom.cross_filtering
         && settings.temporal.zoom.visibility !== "off";
-    return { scalability, linkedFocus, errors };
+    return { scalability, linkedFocus, errors: [...aggregate.errors, ...temporal.errors] };
 }
 
 const viewActions = view => view.strategy === "composite" ? [...view.rules.flatMap(rule => rule.apply), ...view.default] : [view];

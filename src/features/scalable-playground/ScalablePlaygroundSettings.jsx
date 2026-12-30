@@ -1,4 +1,5 @@
-import { actionStrategies, binAlgorithms, binInteger, createCondition, createRule, createScalabilityAction } from "./scalablePlaygroundScalability";
+import { useState } from "react";
+import { actionStrategies, binAlgorithms, binInteger, createCondition, createRule, createScalabilityAction, setSavgolWindow } from "./scalablePlaygroundScalability";
 
 function Field({ label, children }) {
     return <label className="scalable-playground-page__field"><span className="scalable-playground-page__field-label">{label}</span>{children}</label>;
@@ -6,6 +7,21 @@ function Field({ label, children }) {
 
 function NumberField({ label, value, onChange, min = 1, max, step = 1 }) {
     return <Field label={label}><input type="number" value={Number.isFinite(value) ? value : ""} onChange={event => onChange(event.target.valueAsNumber)} min={min} max={max} step={step} /></Field>;
+}
+
+function DecimalField({ label, value, onChange }) {
+    const [draft, setDraft] = useState(null);
+    return <Field label={label}><input type="text" inputMode="decimal"
+        value={draft ?? (Number.isFinite(value) ? String(value) : "")}
+        onInput={event => {
+            const text = event.currentTarget.value;
+            setDraft(text);
+            const decimal = text.trim().replace(",", ".");
+            const number = /^-?(?:\d+(?:\.\d*)?|\.\d+)$/.test(decimal) ? Number(decimal) : NaN;
+            if (!Object.is(number, value)) onChange(number);
+        }}
+        onBlur={() => { if (Number.isFinite(value)) setDraft(null); }}
+    /></Field>;
 }
 
 function TriggerFields({ value, onChange, automatic = false }) {
@@ -28,12 +44,15 @@ function SmoothingFields({ value, onChange, temporal, composite = false }) {
             <option value="savgol">Savitzky–Golay</option><option value="gaussian">Gaussian</option><option value="bspline">B-spline</option>
         </select></Field>
         <div className="scalable-playground-page__field-pair">
-            {value.method === "savgol" && <>{number("window_size", "Window size", { min: 3, step: 2 })}{number("degree", "Degree", { max: options.window_size - 1 })}</>}
+            {value.method === "savgol" && <>
+                <NumberField label="Window size" value={options.window_size} min={3} step={2} onChange={windowSize => onChange(setSavgolWindow(value, windowSize))} />
+                {number("degree", "Degree", { max: options.window_size - 1 })}
+            </>}
             {value.method === "gaussian" && <>{number("sigma", "Sigma", { min: 0.1, step: 0.1 })}{number("truncate", "Truncate", { min: 0.1, step: 0.1 })}</>}
             {value.method === "bspline" && <>{number("degree", "Degree", { max: 5 })}{number("smoothing_factor", "Strength", { min: 0, max: 1, step: 0.1 })}{number("knot_spacing", "Knot spacing", { min: 0.1, step: 0.1 })}</>}
         </div>
         {!composite && <TriggerFields value={value.trigger} onChange={trigger => onChange({ ...value, trigger })} />}
-        {temporal && <NumberField label="Track blur · %" value={value.blur_radius} min={0} step={0.1} onChange={blur_radius => onChange({ ...value, blur_radius })} />}
+        {temporal && <DecimalField label="Track blur · %" value={value.blur_radius} onChange={blur_radius => onChange({ ...value, blur_radius })} />}
     </div>;
 }
 
@@ -52,7 +71,7 @@ function BinningFields({ value, onChange, temporal, mode }) {
     const manual = !temporal || !value.autoBinning;
     const defined = value.algorithm === "defined_interval";
     return <div className="scalable-playground-page__parameter-branch">
-        {!temporal && <p>Applies to Single Slider and Range Slider only.</p>}
+        {/* {!temporal && <p>Applies to Single Slider and Range Slider only.</p>} */}
         {temporal && <label className="scalable-playground-page__check-row">
             <input type="checkbox" checked={value.autoBinning} onChange={event => onChange({ ...value, autoBinning: event.target.checked })} /> Auto binning
         </label>}

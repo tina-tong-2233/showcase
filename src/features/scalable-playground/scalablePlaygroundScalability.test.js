@@ -7,7 +7,9 @@ import {
     createScalabilityAction,
     createScalabilitySettings,
     effectiveScalability,
+    setSavgolWindow,
     strategyAvailabilityMessage,
+    updateAppliedSettings,
 } from "./scalablePlaygroundScalability.js";
 
 function forWidget(settings) {
@@ -28,6 +30,44 @@ test("Input Text falls back to None for aggregate binning and keeps temporal smo
     } });
 });
 
+test("Temporal Savgol applies from every other strategy even with an invalid Aggregate draft", () => {
+    const settings = createScalabilitySettings();
+    for (const strategy of ["none", "zoom_in", "clipping", "binning", "composite"]) {
+        const previous = { ...settings, temporal: { ...settings.temporal, strategy } };
+        const draft = {
+            aggregate: { ...settings.aggregate, strategy: "window", window: { window_size: 0, window_start: 0 } },
+            temporal: { ...previous.temporal, strategy: "smoothing" },
+        };
+        assert.match(buildScalability(draft).errors[0], /^Aggregate View:/);
+        const applied = updateAppliedSettings(previous, draft);
+        assert.strictEqual(applied.aggregate, previous.aggregate);
+        assert.equal(buildScalability(applied).linkedFocus, false);
+        for (const widget of ["single-slider", "range-slider", "input-text"]) {
+            assert.deepEqual(forWidget(applied)(widget).temporal_view.smoothing_options.method,
+                { type: "savgol", options: { window_size: 5, degree: 3 } }, strategy);
+        }
+    }
+});
+
+test("shrinking a Savgol window keeps degree valid and invalid windows stay drafts", () => {
+    const settings = createScalabilitySettings();
+    const { smoothing } = settings.temporal;
+    const draft = windowSize => ({ ...settings, temporal: {
+        ...settings.temporal, strategy: "smoothing", smoothing: setSavgolWindow(smoothing, windowSize),
+    } });
+    for (const invalid of [4, NaN]) {
+        const next = draft(invalid);
+        assert.equal(next.temporal.smoothing.savgol.degree, 3);
+        assert.strictEqual(updateAppliedSettings(settings, next), settings);
+    }
+    for (const [window_size, degree] of [[3, 2], [7, 3]]) {
+        const applied = updateAppliedSettings(settings, draft(window_size));
+        assert.deepEqual(forWidget(applied)("single-slider").temporal_view.smoothing_options.method.options,
+            { window_size, degree });
+    }
+    assert.deepEqual(smoothing.savgol, { window_size: 5, degree: 3 });
+});
+
 test("text uses the selected temporal method and trigger without adding a zoom brush", () => {
     const settings = createScalabilitySettings();
     settings.temporal.strategy = "smoothing";
@@ -45,6 +85,19 @@ test("text uses the selected temporal method and trigger without adding a zoom b
         assert.deepEqual(widget("checkbox-group").temporal_view.smoothing_options, { blur_radius: 1.2 });
         assert.equal(buildScalability(settings).linkedFocus, false);
     }
+});
+
+test("Temporal Track blur preserves fractional percentages without rounding", () => {
+    const settings = createScalabilitySettings();
+    settings.temporal.strategy = "smoothing";
+    for (const blur_radius of [0, 0.125, 1.25]) {
+        settings.temporal.smoothing.blur_radius = blur_radius;
+        const widget = forWidget(settings);
+        assert.equal(widget("checkbox-group").temporal_view.smoothing_options.blur_radius, blur_radius);
+        assert.equal(widget("superprovenance").temporal_view.smoothing_options.blur_radius, blur_radius);
+    }
+    settings.temporal.smoothing.blur_radius = -0.125;
+    assert.match(buildScalability(settings).errors[0], /blur must be zero or greater/);
 });
 
 test("slider windows coexist with temporal strategies and never reach text inputs", () => {

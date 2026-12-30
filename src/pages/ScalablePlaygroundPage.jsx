@@ -14,7 +14,7 @@ import {
 } from "provenance-widgets";
 
 import ScalablePlaygroundSettings from "../features/scalable-playground/ScalablePlaygroundSettings";
-import { buildScalability, createScalabilitySettings, effectiveScalability, strategyAvailabilityMessage } from "../features/scalable-playground/scalablePlaygroundScalability";
+import { buildScalability, createScalabilitySettings, effectiveScalability, strategyAvailabilityMessage, updateAppliedSettings } from "../features/scalable-playground/scalablePlaygroundScalability";
 import { createSuperHistoryImporter } from "../features/scalable-playground/scalablePlaygroundSuperHistory";
 import WidgetCard from "../components/WidgetCard";
 
@@ -294,7 +294,7 @@ export default function ScalablePlaygroundPage() {
     const { errors, linkedFocus: requestedLinkedFocus } = buildScalability(settings);
     const changeSettings = next => {
         setSettings(next);
-        if (!buildScalability(next).errors.length) setAppliedSettings(next);
+        setAppliedSettings(previous => updateAppliedSettings(previous, next));
     };
     const toggleMode = () => setMode(mode === "time" ? "interaction" : "time");
     const [loading, setLoading] = useState(false);
