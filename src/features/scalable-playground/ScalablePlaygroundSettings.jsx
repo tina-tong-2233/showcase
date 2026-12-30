@@ -48,7 +48,10 @@ function TriggerFields({ value, onChange, automatic = false, grouped = false }) 
 
 function SmoothingMethodFields({ value, onChange, info }) {
     const options = value[value.method];
-    const number = (key, label, constraints = {}) => <NumberField key={key} label={label} value={options[key]} onChange={number => onChange({ ...value, [value.method]: { ...options, [key]: number } })} {...constraints} />;
+    const number = (key, label, { decimal = false, ...constraints } = {}) => {
+        const Input = decimal ? DecimalField : NumberField;
+        return <Input key={key} label={label} value={options[key]} onChange={number => onChange({ ...value, [value.method]: { ...options, [key]: number } })} {...constraints} />;
+    };
     return <>
         <Field label={info ? "Method" : "Smoothing method"} info={info}><select value={value.method} onChange={event => onChange({ ...value, method: event.target.value })}>
             <option value="savgol">Savitzky–Golay</option><option value="gaussian">Gaussian</option><option value="bspline">B-spline</option>
@@ -58,8 +61,8 @@ function SmoothingMethodFields({ value, onChange, info }) {
                 <NumberField label="Window size" value={options.window_size} min={3} step={2} onChange={windowSize => onChange(setSavgolWindow(value, windowSize))} />
                 {number("degree", "Degree", { max: options.window_size - 1 })}
             </>}
-            {value.method === "gaussian" && <>{number("sigma", "Sigma", { min: 0.1, step: 0.1 })}{number("truncate", "Truncate", { min: 0.1, step: 0.1 })}</>}
-            {value.method === "bspline" && <>{number("degree", "Degree", { max: 5 })}{number("smoothing_factor", "Strength", { min: 0, max: 1, step: 0.1 })}{number("knot_spacing", "Knot spacing", { min: 0.1, step: 0.1 })}</>}
+            {value.method === "gaussian" && <>{number("sigma", "Sigma", { decimal: true })}{number("truncate", "Truncate", { decimal: true })}</>}
+            {value.method === "bspline" && <>{number("degree", "Degree", { max: 5 })}{number("smoothing_factor", "Strength", { decimal: true })}{number("knot_spacing", "Knot spacing", { decimal: true })}</>}
         </div>
     </>;
 }
