@@ -66,7 +66,16 @@ test("standard zoom preserves cross filtering and respects threshold and Off", (
     assert.equal(zoom.auto_zoom, true);
     assert.equal(createScalabilityAction("zoom_in").zoom.auto_zoom, true);
     assert.equal(buildScalability(settings).linkedFocus, true);
+    zoom.cross_filtering = false;
+    assert.equal(buildScalability(settings).linkedFocus, false);
+    zoom.cross_filtering = true;
+    for (const strategy of ["none", "clipping", "smoothing", "binning"]) {
+        settings.temporal.strategy = strategy;
+        assert.equal(buildScalability(settings).linkedFocus, false, strategy);
+    }
+    settings.temporal.strategy = "zoom_in";
     zoom.visibility = "after-trigger";
+    assert.equal(buildScalability(settings).linkedFocus, true);
     const widget = forWidget(settings);
     assert.equal(widget("input-text").temporal_view.zoom_in_options.trigger.threshold, zoom.trigger.interaction);
     assert.deepEqual(widget("single-slider").temporal_view.zoom_in_options.modes, zoom.modes);
@@ -142,7 +151,7 @@ test("Composite serializes rules in precedence order and keeps a separate defaul
     assert.deepEqual(view.rules.map(rule => rule.apply[0].strategy), ["zoom_in", "clipping"]);
     assert.equal(view.default[0].strategy, "smoothing");
     assert.equal(view.default[0].smoothing_options.trigger, undefined);
-    assert.equal(linkedFocus, true);
+    assert.equal(linkedFocus, false);
 });
 
 test("Composite drops unsupported actions without dropping the rule or text zoom action", () => {

@@ -191,10 +191,9 @@ function ViewSettings({ value, onChange, mode, temporal = false }) {
             <option value="none">None</option>{temporal && <option value="zoom_in">Zoom In</option>}<option value="clipping">Clipping</option><option value="smoothing">Smoothing</option>
             <option value="binning">Binning</option>{!temporal && <option value="window">Window</option>}<option value="composite">Composite</option>
         </select></Field>
-        {value.strategy === "composite" ? <>
-            {temporal && <CrossFilteringField value={value.zoom.cross_filtering} onChange={cross_filtering => onChange({ ...value, zoom: { ...value.zoom, cross_filtering } })} />}
-            <CompositeFields temporal={temporal} value={value.composite} onChange={composite => onChange({ ...value, composite })} />
-        </> : <StrategyFields temporal={temporal} value={value} onChange={onChange} />}
+        {value.strategy === "composite"
+            ? <CompositeFields temporal={temporal} value={value.composite} onChange={composite => onChange({ ...value, composite })} />
+            : <StrategyFields temporal={temporal} value={value} onChange={onChange} />}
         {value.strategy === "binning" && <BinningFields value={value} onChange={onChange} temporal={temporal} mode={mode} />}
     </SettingsSection>;
 }

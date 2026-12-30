@@ -155,7 +155,9 @@ export function buildScalability(settings) {
         };
     };
     const scalability = { aggregate_view: buildView(settings.aggregate, false), temporal_view: buildView(settings.temporal, true) };
-    const linkedFocus = settings.temporal.zoom.cross_filtering && viewActions(scalability.temporal_view).some(action => action.strategy === "zoom_in" && action.zoom_in_options.visibility !== "off");
+    const linkedFocus = settings.temporal.strategy === "zoom_in"
+        && settings.temporal.zoom.cross_filtering
+        && settings.temporal.zoom.visibility !== "off";
     return { scalability, linkedFocus, errors };
 }
 
