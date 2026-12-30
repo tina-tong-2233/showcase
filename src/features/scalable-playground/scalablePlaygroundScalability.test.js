@@ -199,7 +199,7 @@ test("Composite serializes rules in precedence order and keeps a separate defaul
     const second = createRule();
     second.apply = [createScalabilityAction("clipping")];
     settings.temporal.composite = { rules: [first, second], default: [createScalabilityAction("smoothing")] };
-    const { scalability, linkedFocus, errors } = buildScalability(settings);
+    const { scalability, errors } = buildScalability(settings);
     assert.deepEqual(errors, []);
     const view = scalability.temporal_view;
     assert.deepEqual(view.rules.map(rule => rule.when), [
@@ -209,10 +209,30 @@ test("Composite serializes rules in precedence order and keeps a separate defaul
     assert.deepEqual(view.rules.map(rule => rule.apply[0].strategy), ["zoom_in", "clipping"]);
     assert.equal(view.default[0].strategy, "smoothing");
     assert.deepEqual(view.default[0].smoothing_options.trigger, { type: "interaction", threshold: 50 });
-    assert.equal(linkedFocus, false);
 });
 
-test("Composite drops unsupported actions without dropping the rule or text zoom action", () => {
+test("Composite cross filtering requires the temporal toggle and a visible Zoom In action", () => {
+    const settings = createScalabilitySettings();
+    settings.temporal.strategy = "composite";
+    assert.equal(buildScalability(settings).linkedFocus, false);
+
+    const rule = createRule();
+    const ruleZoom = createScalabilityAction("zoom_in");
+    rule.apply = [ruleZoom];
+    settings.temporal.composite.rules = [rule];
+    assert.equal(buildScalability(settings).linkedFocus, true);
+
+    ruleZoom.zoom.visibility = "off";
+    assert.equal(buildScalability(settings).linkedFocus, false);
+
+    settings.temporal.composite.default = [createScalabilityAction("zoom_in")];
+    assert.equal(buildScalability(settings).linkedFocus, true);
+
+    settings.temporal.zoom.cross_filtering = false;
+    assert.equal(buildScalability(settings).linkedFocus, false);
+});
+
+test("Composite drops unsupported actions without dropping the rule or supported text actions", () => {
     const settings = createScalabilitySettings();
     settings.aggregate.strategy = settings.temporal.strategy = "composite";
     settings.aggregate.composite.default = [createScalabilityAction("window")];
@@ -224,12 +244,38 @@ test("Composite drops unsupported actions without dropping the rule or text zoom
     const { aggregate_view, temporal_view } = effectiveScalability("input-text", scalability);
     assert.deepEqual(aggregate_view.default, []);
     assert.deepEqual(temporal_view.rules[0].when, { interactions: { gte: 50 } });
-    assert.deepEqual(temporal_view.rules[0].apply.map(action => action.strategy), ["zoom_in"]);
-    assert.match(strategyAvailabilityMessage("input-text", "temporal_view", scalability.temporal_view), /not supported in temporal view/);
+    assert.deepEqual(temporal_view.rules[0].apply.map(action => action.strategy), ["smoothing", "zoom_in"]);
+    assert.match(strategyAvailabilityMessage("input-text", "aggregate_view", scalability.aggregate_view), /not supported in aggregate view/);
+    assert.equal(strategyAvailabilityMessage("input-text", "temporal_view", scalability.temporal_view), null);
     assert.equal(strategyAvailabilityMessage("single-slider", "temporal_view", scalability.temporal_view), null);
     assert.deepEqual(effectiveScalability("single-slider", scalability).aggregate_view.default[0].window_options, settings.aggregate.window);
     settings.temporal.composite.default = [createScalabilityAction("window")];
     assert.match(buildScalability(settings).errors[0], /strategy is not allowed/);
+});
+
+test("Input Text keeps temporal smoothing options with Clipping and Zoom In in Composite branches", () => {
+    const settings = createScalabilitySettings();
+    settings.temporal.strategy = "composite";
+    const rule = createRule();
+    const smoothing = createScalabilityAction("smoothing");
+    Object.assign(smoothing.smoothing, { method: "gaussian", gaussian: { sigma: 3, truncate: 2 } });
+    Object.assign(smoothing.smoothing.trigger, { type: "time", time: 120 });
+    rule.apply = [createScalabilityAction("clipping"), smoothing, createScalabilityAction("zoom_in")];
+    settings.temporal.composite = { rules: [rule], default: [smoothing] };
+
+    const { temporal_view } = forWidget(settings)("input-text");
+    const [clipping, textSmoothing, zoom] = temporal_view.rules[0].apply;
+    assert.equal(clipping.strategy, "clipping");
+    assert.deepEqual(textSmoothing, {
+        strategy: "smoothing",
+        smoothing_options: {
+            method: { type: "gaussian", options: { sigma: 3, truncate: 2 } },
+            trigger: { type: "time", threshold: 120 },
+        },
+    });
+    assert.equal(zoom.strategy, "zoom_in");
+    assert.deepEqual(zoom.zoom_in_options.modes, ["interactions"]);
+    assert.deepEqual(temporal_view.default, [textSmoothing]);
 });
 
 test("Composite serializes Binning per branch with Clipping, Zoom In, and Window", () => {

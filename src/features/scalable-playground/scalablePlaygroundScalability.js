@@ -178,21 +178,27 @@ export function updateAppliedSettings(previous, next) {
     return aggregate === previous.aggregate && temporal === previous.temporal ? previous : { aggregate, temporal };
 }
 
+const compositeActions = ({ rules, default: defaultActions }) => [...rules.flatMap(rule => rule.apply), ...defaultActions];
+
+export function getZoomActions(view) {
+    const actions = view.strategy === "composite" ? compositeActions(view.composite) : [view];
+    return actions.filter(action => action.strategy === "zoom_in");
+}
+
 export function buildScalability(settings) {
     const aggregate = buildScalabilityView(settings.aggregate, false);
     const temporal = buildScalabilityView(settings.temporal, true);
     const scalability = { aggregate_view: aggregate.config, temporal_view: temporal.config };
-    const linkedFocus = settings.temporal.strategy === "zoom_in"
-        && settings.temporal.zoom.cross_filtering
-        && settings.temporal.zoom.visibility !== "off";
+    const linkedFocus = settings.temporal.zoom.cross_filtering
+        && getZoomActions(settings.temporal).some(action => action.zoom.visibility !== "off");
     return { scalability, linkedFocus, errors: [...aggregate.errors, ...temporal.errors] };
 }
 
-const viewActions = view => view.strategy === "composite" ? [...view.rules.flatMap(rule => rule.apply), ...view.default] : [view];
+const viewActions = view => view.strategy === "composite" ? compositeActions(view) : [view];
 
 export const isSlider = id => ["single-slider", "range-slider"].includes(id);
 
-export function supportsStrategy(id, view, strategy, composite = false) {
+export function supportsStrategy(id, view, strategy) {
     if (strategy === "none" || strategy === "composite") return true;
     if (strategy === "window") return view === "aggregate_view" && isSlider(id);
     if (strategy === "binning") return view === "temporal_view"
@@ -201,7 +207,7 @@ export function supportsStrategy(id, view, strategy, composite = false) {
     if (id === "superprovenance") return strategy === "clipping" || (view === "temporal_view" && ["smoothing", "zoom_in"].includes(strategy));
     if (isSlider(id)) return view === "temporal_view" || strategy !== "zoom_in";
     if (view === "aggregate_view") return strategy === "clipping";
-    return !composite || strategy !== "smoothing" || id !== "input-text";
+    return true;
 }
 
 export function effectiveScalability(id, scalability) {
@@ -221,7 +227,7 @@ export function effectiveScalability(id, scalability) {
             return result;
         };
         if (selected.strategy === "composite") {
-            const actions = items => items.filter(action => supportsStrategy(id, view, action.strategy, true)).map(adapt);
+            const actions = items => items.filter(action => supportsStrategy(id, view, action.strategy)).map(adapt);
             return [view, { strategy: "composite", rules: selected.rules.map(rule => ({ when: rule.when, apply: actions(rule.apply) })), default: actions(selected.default) }];
         }
         return [view, supportsStrategy(id, view, selected.strategy) ? adapt(selected) : { strategy: "none" }];
@@ -230,7 +236,7 @@ export function effectiveScalability(id, scalability) {
 
 export function strategyAvailabilityMessage(id, view, config) {
     const actions = viewActions(config);
-    const unsupported = actions.filter(action => !supportsStrategy(id, view, action.strategy, config.strategy === "composite"));
+    const unsupported = actions.filter(action => !supportsStrategy(id, view, action.strategy));
     if (!unsupported.length) return null;
     return `Selected scalability strategy not supported in ${view === "aggregate_view" ? "aggregate" : "temporal"} view`;
 }

@@ -1,5 +1,5 @@
 import { cloneElement, useId, useState } from "react";
-import { actionStrategies, binAlgorithms, binInteger, canSelectActionStrategy, createCondition, createRule, createScalabilityAction, setSavgolWindow } from "./scalablePlaygroundScalability";
+import { actionStrategies, binAlgorithms, binInteger, canSelectActionStrategy, createCondition, createRule, createScalabilityAction, getZoomActions, setSavgolWindow } from "./scalablePlaygroundScalability";
 
 function Field({ label, info, children }) {
     const id = useId();
@@ -74,7 +74,7 @@ function SmoothingFields({ value, onChange, temporal, composite = false }) {
     return <>
         <TriggerFields grouped value={value.trigger} onChange={setTrigger} />
         <SmoothingMethodFields value={value} onChange={onChange}
-            info={composite ? "Applies to Single Slider, Range Slider" : "Applies to Single Slider, Range Slider, Input Text"} />
+            info="Applies to Single Slider, Range Slider, Input Text" />
         <DecimalField label="Track blur · %" value={value.blur_radius} onChange={blur_radius => onChange({ ...value, blur_radius })}
             info="Applies to Checkbox Group, Radio Button Group, Single Select Dropdown, Multi Select Dropdown, SuperProvenance" />
     </>;
@@ -236,9 +236,10 @@ function ViewSettings({ value, onChange, mode, temporal = false }) {
             <option value="none">None</option>{temporal && <option value="zoom_in">Zoom In</option>}<option value="clipping">Clipping</option><option value="smoothing">Smoothing</option>
             <option value="binning">Binning</option>{!temporal && <option value="window">Window</option>}<option value="composite">Composite</option>
         </select></Field>
-        {value.strategy === "composite"
-            ? <CompositeFields temporal={temporal} mode={mode} value={value.composite} onChange={composite => onChange({ ...value, composite })} />
-            : <StrategyFields temporal={temporal} mode={mode} value={value} onChange={onChange} />}
+        {value.strategy === "composite" ? <>
+            {temporal && getZoomActions(value).length > 0 && <CrossFilteringField value={value.zoom.cross_filtering} onChange={cross_filtering => onChange({ ...value, zoom: { ...value.zoom, cross_filtering } })} />}
+            <CompositeFields temporal={temporal} mode={mode} value={value.composite} onChange={composite => onChange({ ...value, composite })} />
+        </> : <StrategyFields temporal={temporal} mode={mode} value={value} onChange={onChange} />}
     </SettingsSection>;
 }
 
