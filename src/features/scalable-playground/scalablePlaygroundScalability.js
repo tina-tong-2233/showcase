@@ -56,7 +56,7 @@ export const createScalabilitySettings = () => ({
     aggregate: viewDefaults("none"),
     temporal: {
         ...viewDefaults("zoom_in"),
-        text: { auto: true, mode: "scatter", zoom: false },
+        autoBinning: true,
     },
 });
 
@@ -89,7 +89,9 @@ export function buildScalability(settings) {
         }
         if (!composite && view.strategy === "binning") {
             const { algorithm, binCount, definedBinInterval } = view;
-            if (algorithm === "defined_interval") {
+            if (temporal && view.autoBinning) {
+                result.binning_options = { auto_binning: true };
+            } else if (algorithm === "defined_interval") {
                 if (!binInteger(definedBinInterval)) errors.push(title + ": defined bin interval must be a positive integer.");
                 result.binning_options = { algorithm, defined_bin_interval: definedBinInterval };
             } else if (algorithm === "percentile") {
@@ -116,10 +118,6 @@ export function buildScalability(settings) {
                 ...(!composite ? { trigger: threshold(smoothing.trigger) } : {}),
                 ...(temporal ? { blur_radius: smoothing.blur_radius } : {}),
             };
-            if (temporal && !composite) {
-                result.smoothing_options.text_mode = view.text.auto ? "auto" : view.text.mode;
-                if (view.text.zoom) result.zoom_in_options = { enabled: true };
-            }
         }
         if (view.strategy === "zoom_in") {
             const zoom = view.zoom;
@@ -169,7 +167,7 @@ export function supportsStrategy(id, view, strategy, composite = false) {
     if (strategy === "none" || strategy === "composite") return true;
     if (strategy === "window") return view === "aggregate_view" && isSlider(id);
     if (strategy === "binning") return !composite && (view === "temporal_view"
-        ? id === "single-select-dropdown" || id === "radiobutton-group"
+        ? ["input-text", "checkbox-group", "radiobutton-group", "single-select-dropdown", "multi-select-dropdown"].includes(id)
         : isSlider(id));
     if (id === "superprovenance") return strategy === "clipping" || (view === "temporal_view" && ["smoothing", "zoom_in"].includes(strategy));
     if (isSlider(id)) return view === "temporal_view" || strategy !== "zoom_in";
@@ -185,10 +183,9 @@ export function effectiveScalability(id, scalability) {
             if (!isSlider(id)) delete result.window_options;
             if (result.strategy === "zoom_in" && !isSlider(id)) result.zoom_in_options = { ...result.zoom_in_options, modes: ["interactions"] };
             if (result.smoothing_options && view === "temporal_view") {
-                const { text_mode, ...options } = result.smoothing_options;
-                if (id !== "input-text") delete result.zoom_in_options;
-                result.smoothing_options = id === "input-text" ? { text_mode }
-                    : isSlider(id) || id === "superprovenance" ? options : { blur_radius: options.blur_radius };
+                const { method, trigger, blur_radius } = result.smoothing_options;
+                if (id === "input-text") result.smoothing_options = { method, trigger };
+                else if (!isSlider(id) && id !== "superprovenance") result.smoothing_options = { blur_radius };
             }
             return result;
         };

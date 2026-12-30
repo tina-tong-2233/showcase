@@ -33,7 +33,7 @@ jobs:
         run: |
           git clone --no-checkout https://github.com/pastyy/ProvenanceWidgets.git ../ProvenanceWidgets
           cd ../ProvenanceWidgets
-          git switch --detach 94c9181d2d22c8ab6fc919ac529b61373337d8df
+          git switch --detach a9a9512d59daa567ec42f0b3bcfb91ca85a109fd
           npm ci
 
       - name: Install dependencies

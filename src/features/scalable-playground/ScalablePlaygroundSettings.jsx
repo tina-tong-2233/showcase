@@ -37,23 +37,9 @@ function SmoothingFields({ value, onChange, temporal, composite = false }) {
     </div>;
 }
 
-function TextSmoothingFields({ value, onChange }) {
-    return <fieldset className="scalable-playground-page__parameter-branch">
-        <legend>Input Text</legend>
-        <label className="scalable-playground-page__check-row"><input type="checkbox" checked={value.auto} onChange={event => onChange({ ...value, auto: event.target.checked })} /> Auto</label>
-        <Field label="Chart">
-            <select disabled={value.auto} value={value.auto ? "auto" : value.mode} onChange={event => onChange({ ...value, mode: event.target.value })}>
-                {value.auto && <option value="auto">Based on visible width</option>}
-                <option value="scatter">Scatter</option><option value="bar">Bar</option><option value="heatmap">Heatmap</option>
-            </select>
-        </Field>
-        <label className="scalable-playground-page__check-row"><input type="checkbox" checked={value.zoom} onChange={event => onChange({ ...value, zoom: event.target.checked })} /> Zoom In</label>
-    </fieldset>;
-}
-
-function BinNumber({ label, value, onChange, disabled = false, max }) {
+function BinNumber({ label, value, onChange, max }) {
     return <Field label={label}>
-        <input type="number" min={1} step={1} max={max} disabled={disabled}
+        <input type="number" min={1} step={1} max={max}
             value={binInteger(value) ? value : ""}
             onChange={event => {
                 const n = event.target.valueAsNumber;
@@ -63,17 +49,22 @@ function BinNumber({ label, value, onChange, disabled = false, max }) {
 }
 
 function BinningFields({ value, onChange, temporal, mode }) {
+    const manual = !temporal || !value.autoBinning;
     const defined = value.algorithm === "defined_interval";
-    const percentile = value.algorithm === "percentile";
     return <div className="scalable-playground-page__parameter-branch">
         {!temporal && <p>Applies to Single Slider and Range Slider only.</p>}
-        <Field label="Algorithm"><select value={value.algorithm} onChange={event => onChange({ ...value, algorithm: event.target.value })}>
-            {Object.entries(binAlgorithms).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
-        </select></Field>
-        <BinNumber label="Bin Count" max={100} value={percentile ? 6 : value.binCount} disabled={defined || percentile}
-            onChange={binCount => onChange({ ...value, binCount })} />
-        <BinNumber label={temporal ? "Defined Bin Interval · " + (mode === "time" ? "seconds" : "interactions") : "Defined Bin Interval"}
-            value={value.definedBinInterval} disabled={!defined} onChange={definedBinInterval => onChange({ ...value, definedBinInterval })} />
+        {temporal && <label className="scalable-playground-page__check-row">
+            <input type="checkbox" checked={value.autoBinning} onChange={event => onChange({ ...value, autoBinning: event.target.checked })} /> Auto binning
+        </label>}
+        {manual && <>
+            <Field label="Algorithm"><select value={value.algorithm} onChange={event => onChange({ ...value, algorithm: event.target.value })}>
+                {Object.entries(binAlgorithms).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
+            </select></Field>
+            {defined && <BinNumber label={temporal ? "Defined Bin Interval · " + (mode === "time" ? "seconds" : "interactions") : "Defined Bin Interval"}
+                value={value.definedBinInterval} onChange={definedBinInterval => onChange({ ...value, definedBinInterval })} />}
+            {!defined && value.algorithm !== "percentile" && <BinNumber label="Bin Count" max={100} value={value.binCount}
+                onChange={binCount => onChange({ ...value, binCount })} />}
+        </>}
     </div>;
 }
 
@@ -204,7 +195,6 @@ function ViewSettings({ value, onChange, mode, temporal = false }) {
             {temporal && <CrossFilteringField value={value.zoom.cross_filtering} onChange={cross_filtering => onChange({ ...value, zoom: { ...value.zoom, cross_filtering } })} />}
             <CompositeFields temporal={temporal} value={value.composite} onChange={composite => onChange({ ...value, composite })} />
         </> : <StrategyFields temporal={temporal} value={value} onChange={onChange} />}
-        {temporal && value.strategy === "smoothing" && <TextSmoothingFields value={value.text} onChange={text => onChange({ ...value, text })} />}
         {value.strategy === "binning" && <BinningFields value={value} onChange={onChange} temporal={temporal} mode={mode} />}
     </SettingsSection>;
 }

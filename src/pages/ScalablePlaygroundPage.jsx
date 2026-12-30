@@ -89,11 +89,14 @@ function ScalableWidgetCard({ id, title, children }) {
         };
     }, [id]);
 
-    const unavailable = view && strategyAvailabilityMessage(widgetId, view, scalability[view]);
+    const showAggregateWarning = view === "aggregate_view" || scalability.aggregate_view.strategy === "smoothing";
+    const aggregateWarning = showAggregateWarning && strategyAvailabilityMessage(widgetId, "aggregate_view", scalability.aggregate_view);
+    const temporalWarning = view === "temporal_view" && strategyAvailabilityMessage(widgetId, view, scalability[view]);
     return <div ref={container}>
         <WidgetCard id={id} title={title}>
             {cloneElement(children, { scalability: effective })}
-            {unavailable && <div className="scalable-playground-page__strategy-alert" role="status">{unavailable}</div>}
+            {aggregateWarning && <div className="scalable-playground-page__strategy-alert" role="status">{aggregateWarning}</div>}
+            {temporalWarning && <div className="scalable-playground-page__strategy-alert" role="status">{temporalWarning}</div>}
         </WidgetCard>
     </div>;
 }

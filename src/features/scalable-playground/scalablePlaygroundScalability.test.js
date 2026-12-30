@@ -20,29 +20,31 @@ test("Input Text falls back to None for aggregate binning and keeps temporal smo
     const settings = createScalabilitySettings();
     settings.aggregate.strategy = "binning";
     settings.temporal.strategy = "smoothing";
-    for (const mode of ["auto", "scatter", "bar", "heatmap"]) {
-        settings.temporal.text = { auto: mode === "auto", mode: mode === "auto" ? "bar" : mode, zoom: false };
-        const text = forWidget(settings)("input-text");
-        assert.deepEqual(text.aggregate_view, { strategy: "none" });
-        assert.deepEqual(text.temporal_view, { strategy: "smoothing", smoothing_options: { text_mode: mode } });
-    }
+    const text = forWidget(settings)("input-text");
+    assert.deepEqual(text.aggregate_view, { strategy: "none" });
+    assert.deepEqual(text.temporal_view, { strategy: "smoothing", smoothing_options: {
+        method: { type: "savgol", options: { window_size: 5, degree: 3 } },
+        trigger: { type: "interaction", threshold: 50 },
+    } });
 });
 
-test("text zoom stays local and other widgets keep their own smoothing options", () => {
+test("text uses the selected temporal method and trigger without adding a zoom brush", () => {
     const settings = createScalabilitySettings();
     settings.temporal.strategy = "smoothing";
-    settings.temporal.text.zoom = true;
-    settings.temporal.smoothing.method = "gaussian";
-    const widget = forWidget(settings);
-    for (const id of ["single-slider", "range-slider", "superprovenance"]) {
-        const view = widget(id).temporal_view;
-        assert.equal(view.smoothing_options.method.type, "gaussian");
-        assert.equal(view.smoothing_options.text_mode, undefined);
-        assert.equal(view.zoom_in_options, undefined);
+    const smoothing = settings.temporal.smoothing;
+    smoothing.trigger.type = "time";
+    smoothing.trigger.time = 9;
+    for (const method of ["gaussian", "savgol", "bspline"]) {
+        smoothing.method = method;
+        const widget = forWidget(settings);
+        const expected = { method: { type: method, options: smoothing[method] }, trigger: { type: "time", threshold: 9 } };
+        assert.deepEqual(widget("input-text").temporal_view, { strategy: "smoothing", smoothing_options: expected });
+        for (const id of ["single-slider", "range-slider", "superprovenance"]) {
+            assert.deepEqual(widget(id).temporal_view.smoothing_options, { ...expected, blur_radius: 1.2 });
+        }
+        assert.deepEqual(widget("checkbox-group").temporal_view.smoothing_options, { blur_radius: 1.2 });
+        assert.equal(buildScalability(settings).linkedFocus, false);
     }
-    assert.deepEqual(widget("checkbox-group").temporal_view.smoothing_options, { blur_radius: 1.2 });
-    assert.deepEqual(widget("input-text").temporal_view.zoom_in_options, { enabled: true });
-    assert.equal(buildScalability(settings).linkedFocus, false);
 });
 
 test("slider windows coexist with temporal strategies and never reach text inputs", () => {
@@ -54,8 +56,7 @@ test("slider windows coexist with temporal strategies and never reach text input
     assert.deepEqual(createScalabilityAction("window").window, settings.aggregate.window);
     assert.deepEqual(widget("single-slider").aggregate_view.window_options, settings.aggregate.window);
     assert.deepEqual(widget("input-text").aggregate_view, { strategy: "none" });
-    assert.deepEqual(widget("radiobutton-group").temporal_view.binning_options,
-        { algorithm: "defined_interval", defined_bin_interval: 5 });
+    assert.deepEqual(widget("radiobutton-group").temporal_view.binning_options, { auto_binning: true });
 });
 
 test("standard zoom preserves cross filtering and respects threshold and Off", () => {
@@ -76,17 +77,29 @@ test("standard zoom preserves cross filtering and respects threshold and Off", (
     assert.equal(buildScalability(settings).linkedFocus, false);
 });
 
+test("Auto binning ignores inactive manual inputs and retains the selected algorithm", () => {
+    const settings = createScalabilitySettings();
+    Object.assign(settings.temporal, { strategy: "binning", algorithm: "quantile", binCount: NaN });
+    for (const id of ["input-text", "checkbox-group", "multi-select-dropdown", "radiobutton-group", "single-select-dropdown"]) {
+        assert.deepEqual(forWidget(settings)(id).temporal_view.binning_options, { auto_binning: true });
+    }
+    settings.temporal.autoBinning = false;
+    assert.match(buildScalability(settings).errors[0], /bin count/);
+    settings.temporal.binCount = 6;
+    assert.deepEqual(forWidget(settings)("input-text").temporal_view.binning_options, { algorithm: "quantile", bin_count: 6 });
+});
+
 test("unsupported binning falls back to None and warns only for the affected view", () => {
     const settings = createScalabilitySettings();
     for (const view of [settings.aggregate, settings.temporal]) {
-        Object.assign(view, { strategy: "binning", algorithm: "quantile", binCount: 4 });
+        Object.assign(view, { strategy: "binning", autoBinning: false, algorithm: "quantile", binCount: 4 });
     }
     const { scalability } = buildScalability(settings);
     const widgets = ["single-slider", "range-slider", "input-text", "checkbox-group",
         "radiobutton-group", "single-select-dropdown", "multi-select-dropdown", "superprovenance"];
     const supported = {
         aggregate_view: ["single-slider", "range-slider"],
-        temporal_view: ["radiobutton-group", "single-select-dropdown"],
+        temporal_view: ["input-text", "checkbox-group", "radiobutton-group", "single-select-dropdown", "multi-select-dropdown"],
     };
     const none = { strategy: "none" };
     for (const id of widgets) {
@@ -172,6 +185,7 @@ test("both views send only active BinGuru parameters and enforce positive intege
         const settings = createScalabilitySettings();
         const view = settings[name];
         view.strategy = "binning";
+        view.autoBinning = false;
         const id = name === "aggregate" ? "range-slider" : "radiobutton-group";
         const options = () => forWidget(settings)(id)[name + "_view"].binning_options;
         assert.deepEqual(options(), { algorithm: "defined_interval", defined_bin_interval: 5 });
