@@ -460,6 +460,49 @@ textarea {
     margin-bottom: 0;
 }
 
+.scalable-playground-page__field-label--with-info {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+}
+
+.scalable-playground-page__field-label > .scalable-playground-page__field-info {
+    display: inline-grid;
+    place-items: center;
+    width: 0.875rem;
+    height: 0.875rem;
+    padding: 0;
+    border: 1px solid currentColor;
+    border-radius: 50%;
+    background: transparent;
+    color: #6a747c;
+    font: 600 0.625rem/1 system-ui, sans-serif;
+    cursor: help;
+}
+
+.scalable-playground-page__field-tooltip {
+    position: absolute;
+    z-index: 2;
+    top: 100%;
+    inset-inline-start: 0;
+    box-sizing: border-box;
+    width: max-content;
+    max-width: 100%;
+    padding: 0.35rem 0.5rem;
+    border-radius: 0.25rem;
+    background: #30363a;
+    color: #fff;
+    font-size: 0.75rem;
+    visibility: hidden;
+}
+
+.scalable-playground-page__field-info:hover + .scalable-playground-page__field-tooltip,
+.scalable-playground-page__field-info:focus-visible + .scalable-playground-page__field-tooltip,
+.scalable-playground-page__field-tooltip:hover {
+    visibility: visible;
+}
+
 .scalable-playground-page__field input,
 .scalable-playground-page__field select {
     width: 100%;
@@ -528,6 +571,7 @@ textarea {
 
 .scalable-playground-page__check-row + .scalable-playground-page__checkboxes,
 .scalable-playground-page__check-row + .scalable-playground-page__field,
+.scalable-playground-page__field-pair + .scalable-playground-page__field,
 .scalable-playground-page__parameter-branch + .scalable-playground-page__field {
     margin-top: 1rem;
 }

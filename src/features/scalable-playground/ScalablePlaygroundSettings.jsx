@@ -1,7 +1,16 @@
-import { useState } from "react";
+import { cloneElement, useId, useState } from "react";
 import { actionStrategies, binAlgorithms, binInteger, createCondition, createRule, createScalabilityAction, setSavgolWindow } from "./scalablePlaygroundScalability";
 
-function Field({ label, children }) {
+function Field({ label, info, children }) {
+    const id = useId();
+    if (info) return <div className="scalable-playground-page__field">
+        <div className="scalable-playground-page__field-label scalable-playground-page__field-label--with-info">
+            <label htmlFor={id}>{label}</label>
+            <button type="button" className="scalable-playground-page__field-info" aria-label="Applied Widget" aria-describedby={`${id}-info`}>i</button>
+            <span id={`${id}-info`} className="scalable-playground-page__field-tooltip" role="tooltip">{info}</span>
+        </div>
+        {cloneElement(children, { id })}
+    </div>;
     return <label className="scalable-playground-page__field"><span className="scalable-playground-page__field-label">{label}</span>{children}</label>;
 }
 
@@ -9,9 +18,9 @@ function NumberField({ label, value, onChange, min = 1, max, step = 1 }) {
     return <Field label={label}><input type="number" value={Number.isFinite(value) ? value : ""} onChange={event => onChange(event.target.valueAsNumber)} min={min} max={max} step={step} /></Field>;
 }
 
-function DecimalField({ label, value, onChange }) {
+function DecimalField({ label, info, value, onChange }) {
     const [draft, setDraft] = useState(null);
-    return <Field label={label}><input type="text" inputMode="decimal"
+    return <Field label={label} info={info}><input type="text" inputMode="decimal"
         value={draft ?? (Number.isFinite(value) ? String(value) : "")}
         onInput={event => {
             const text = event.currentTarget.value;
@@ -24,8 +33,8 @@ function DecimalField({ label, value, onChange }) {
     /></Field>;
 }
 
-function TriggerFields({ value, onChange, automatic = false }) {
-    return <div className="scalable-playground-page__parameter-branch">
+function TriggerFields({ value, onChange, automatic = false, grouped = false }) {
+    const fields = <>
         <Field label="Trigger"><select value={value.type} onChange={event => onChange({ ...value, type: event.target.value })}>
             <option value="interaction">Interaction count</option><option value="time">Elapsed time</option>
         </select></Field>
@@ -33,14 +42,15 @@ function TriggerFields({ value, onChange, automatic = false }) {
             <option value="auto">Auto · based on widget width</option><option value="manual">Custom threshold</option>
         </select></Field>}
         {(!automatic || !value.automatic) && <NumberField label={value.type === "time" ? "Threshold · seconds" : "Threshold · interactions"} value={value[value.type]} onChange={number => onChange({ ...value, [value.type]: number })} />}
-    </div>;
+    </>;
+    return grouped ? fields : <div className="scalable-playground-page__parameter-branch">{fields}</div>;
 }
 
-function SmoothingFields({ value, onChange, temporal, composite = false }) {
+function SmoothingMethodFields({ value, onChange, info }) {
     const options = value[value.method];
     const number = (key, label, constraints = {}) => <NumberField key={key} label={label} value={options[key]} onChange={number => onChange({ ...value, [value.method]: { ...options, [key]: number } })} {...constraints} />;
-    return <div className="scalable-playground-page__parameter-branch">
-        <Field label="Smoothing method"><select value={value.method} onChange={event => onChange({ ...value, method: event.target.value })}>
+    return <>
+        <Field label={info ? "Method" : "Smoothing method"} info={info}><select value={value.method} onChange={event => onChange({ ...value, method: event.target.value })}>
             <option value="savgol">Savitzky–Golay</option><option value="gaussian">Gaussian</option><option value="bspline">B-spline</option>
         </select></Field>
         <div className="scalable-playground-page__field-pair">
@@ -51,13 +61,27 @@ function SmoothingFields({ value, onChange, temporal, composite = false }) {
             {value.method === "gaussian" && <>{number("sigma", "Sigma", { min: 0.1, step: 0.1 })}{number("truncate", "Truncate", { min: 0.1, step: 0.1 })}</>}
             {value.method === "bspline" && <>{number("degree", "Degree", { max: 5 })}{number("smoothing_factor", "Strength", { min: 0, max: 1, step: 0.1 })}{number("knot_spacing", "Knot spacing", { min: 0.1, step: 0.1 })}</>}
         </div>
-        {!composite && <TriggerFields value={value.trigger} onChange={trigger => onChange({ ...value, trigger })} />}
-        {temporal && <DecimalField label="Track blur · %" value={value.blur_radius} onChange={blur_radius => onChange({ ...value, blur_radius })} />}
-    </div>;
+    </>;
 }
 
-function BinNumber({ label, value, onChange, max }) {
-    return <Field label={label}>
+function SmoothingFields({ value, onChange, temporal, composite = false }) {
+    const setTrigger = trigger => onChange({ ...value, trigger });
+    if (!temporal) return <div className="scalable-playground-page__parameter-branch">
+        <SmoothingMethodFields value={value} onChange={onChange} />
+        {!composite && <TriggerFields value={value.trigger} onChange={setTrigger} />}
+    </div>;
+
+    return <>
+        <TriggerFields grouped value={value.trigger} onChange={setTrigger} />
+        <SmoothingMethodFields value={value} onChange={onChange}
+            info={composite ? "Applies to Single Slider, Range Slider" : "Applies to Single Slider, Range Slider, Input Text"} />
+        <DecimalField label="Track blur · %" value={value.blur_radius} onChange={blur_radius => onChange({ ...value, blur_radius })}
+            info="Applies to Checkbox Group, Radio Button Group, Single Select Dropdown, Multi Select Dropdown, SuperProvenance" />
+    </>;
+}
+
+function BinNumber({ label, info, value, onChange, max }) {
+    return <Field label={label} info={info}>
         <input type="number" min={1} step={1} max={max}
             value={binInteger(value) ? value : ""}
             onChange={event => {
@@ -80,6 +104,7 @@ function BinningFields({ value, onChange, temporal, mode }) {
                 {Object.entries(binAlgorithms).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
             </select></Field>
             {defined && <BinNumber label={temporal ? "Defined Bin Interval · " + (mode === "time" ? "seconds" : "interactions") : "Defined Bin Interval"}
+                info={temporal && mode === "time" ? "SuperProvenance always measures this interval in interactions, not seconds." : undefined}
                 value={value.definedBinInterval} onChange={definedBinInterval => onChange({ ...value, definedBinInterval })} />}
             {!defined && value.algorithm !== "percentile" && <BinNumber label="Bin Count" max={100} value={value.binCount}
                 onChange={binCount => onChange({ ...value, binCount })} />}

@@ -79,10 +79,12 @@ test("text uses the selected temporal method and trigger without adding a zoom b
         const widget = forWidget(settings);
         const expected = { method: { type: method, options: smoothing[method] }, trigger: { type: "time", threshold: 9 } };
         assert.deepEqual(widget("input-text").temporal_view, { strategy: "smoothing", smoothing_options: expected });
-        for (const id of ["single-slider", "range-slider", "superprovenance"]) {
-            assert.deepEqual(widget(id).temporal_view.smoothing_options, { ...expected, blur_radius: 1.2 });
+        for (const id of ["single-slider", "range-slider"]) {
+            assert.deepEqual(widget(id).temporal_view.smoothing_options, expected);
         }
-        assert.deepEqual(widget("checkbox-group").temporal_view.smoothing_options, { blur_radius: 1.2 });
+        for (const id of ["checkbox-group", "radiobutton-group", "single-select-dropdown", "multi-select-dropdown", "superprovenance"]) {
+            assert.deepEqual(widget(id).temporal_view.smoothing_options, { trigger: expected.trigger, blur_radius: 1.2 });
+        }
         assert.equal(buildScalability(settings).linkedFocus, false);
     }
 });
@@ -110,6 +112,7 @@ test("slider windows coexist with temporal strategies and never reach text input
     assert.deepEqual(widget("single-slider").aggregate_view.window_options, settings.aggregate.window);
     assert.deepEqual(widget("input-text").aggregate_view, { strategy: "none" });
     assert.deepEqual(widget("radiobutton-group").temporal_view.binning_options, { auto_binning: true });
+    assert.deepEqual(widget("superprovenance").temporal_view, { strategy: "binning", binning_options: { auto_binning: true } });
 });
 
 test("standard zoom preserves cross filtering and respects threshold and Off", () => {
@@ -161,7 +164,7 @@ test("unsupported binning falls back to None and warns only for the affected vie
         "radiobutton-group", "single-select-dropdown", "multi-select-dropdown", "superprovenance"];
     const supported = {
         aggregate_view: ["single-slider", "range-slider"],
-        temporal_view: ["input-text", "checkbox-group", "radiobutton-group", "single-select-dropdown", "multi-select-dropdown"],
+        temporal_view: ["input-text", "checkbox-group", "radiobutton-group", "single-select-dropdown", "multi-select-dropdown", "superprovenance"],
     };
     const none = { strategy: "none" };
     for (const id of widgets) {
@@ -203,7 +206,7 @@ test("Composite serializes rules in precedence order and keeps a separate defaul
     ]);
     assert.deepEqual(view.rules.map(rule => rule.apply[0].strategy), ["zoom_in", "clipping"]);
     assert.equal(view.default[0].strategy, "smoothing");
-    assert.equal(view.default[0].smoothing_options.trigger, undefined);
+    assert.deepEqual(view.default[0].smoothing_options.trigger, { type: "interaction", threshold: 50 });
     assert.equal(linkedFocus, false);
 });
 

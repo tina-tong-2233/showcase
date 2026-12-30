@@ -120,11 +120,12 @@ function buildScalabilityView(view, temporal) {
                     ? positive(options.sigma) && positive(options.truncate)
                     : integer(options.degree) && options.degree <= 5 && Number.isFinite(options.smoothing_factor) && options.smoothing_factor >= 0 && options.smoothing_factor <= 1 && positive(options.knot_spacing);
             if (!valid) errors.push(title + ": invalid smoothing parameters.");
-            if (!composite && !validTrigger(smoothing.trigger)) errors.push(title + ": threshold must be a positive integer.");
+            const usesTrigger = temporal || !composite;
+            if (usesTrigger && !validTrigger(smoothing.trigger)) errors.push(title + ": threshold must be a positive integer.");
             if (temporal && !(Number.isFinite(smoothing.blur_radius) && smoothing.blur_radius >= 0)) errors.push(title + ": blur must be zero or greater.");
             result.smoothing_options = {
+                ...(usesTrigger ? { trigger: threshold(smoothing.trigger) } : {}),
                 method: { type: smoothing.method, options: { ...options } },
-                ...(!composite ? { trigger: threshold(smoothing.trigger) } : {}),
                 ...(temporal ? { blur_radius: smoothing.blur_radius } : {}),
             };
         }
@@ -189,7 +190,7 @@ export function supportsStrategy(id, view, strategy, composite = false) {
     if (strategy === "none" || strategy === "composite") return true;
     if (strategy === "window") return view === "aggregate_view" && isSlider(id);
     if (strategy === "binning") return !composite && (view === "temporal_view"
-        ? ["input-text", "checkbox-group", "radiobutton-group", "single-select-dropdown", "multi-select-dropdown"].includes(id)
+        ? ["input-text", "checkbox-group", "radiobutton-group", "single-select-dropdown", "multi-select-dropdown", "superprovenance"].includes(id)
         : isSlider(id));
     if (id === "superprovenance") return strategy === "clipping" || (view === "temporal_view" && ["smoothing", "zoom_in"].includes(strategy));
     if (isSlider(id)) return view === "temporal_view" || strategy !== "zoom_in";
@@ -206,8 +207,10 @@ export function effectiveScalability(id, scalability) {
             if (result.strategy === "zoom_in" && !isSlider(id)) result.zoom_in_options = { ...result.zoom_in_options, modes: ["interactions"] };
             if (result.smoothing_options && view === "temporal_view") {
                 const { method, trigger, blur_radius } = result.smoothing_options;
-                if (id === "input-text") result.smoothing_options = { method, trigger };
-                else if (!isSlider(id) && id !== "superprovenance") result.smoothing_options = { blur_radius };
+                result.smoothing_options = {
+                    ...(trigger ? { trigger } : {}),
+                    ...(isSlider(id) || id === "input-text" ? { method } : { blur_radius }),
+                };
             }
             return result;
         };
