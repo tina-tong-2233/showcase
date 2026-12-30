@@ -389,7 +389,7 @@ export default function ScalablePlaygroundPage() {
                                 ))}
                             </div>
                             {showScalabilityWarning && <div className="alert alert-warning" role="alert">
-                                Tip: Adjust scalability settings to reduce lag and clutter.
+                                Caution: Selecting a large number of interactions can cause lagging. Either set a suitable scalability strategy, or reduce the number of interactions for a good user experience. 
                             </div>}
                             {applyError && <div className="scalable-playground-page__count-error" role="alert">
                                 Couldn’t apply. Try again.
