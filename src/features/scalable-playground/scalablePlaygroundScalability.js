@@ -32,7 +32,7 @@ const actionDefaults = strategy => ({
         gaussian: { sigma: 2, truncate: 3 },
         bspline: { degree: 3, smoothing_factor: 0.5, knot_spacing: 10 },
         trigger: triggerDefaults(),
-        blur_radius: 1.2,
+        blur_radius: 5,
     },
     zoom: {
         modes: ["interactions", "values", "interactions-values"],
@@ -198,11 +198,11 @@ const viewActions = view => view.strategy === "composite" ? compositeActions(vie
 
 export const isSlider = id => ["single-slider", "range-slider"].includes(id);
 
-export function supportsStrategy(id, view, strategy) {
+export function supportsStrategy(id, view, strategy, { composite = false } = {}) {
     if (strategy === "none" || strategy === "composite") return true;
     if (strategy === "window") return view === "aggregate_view" && isSlider(id);
     if (strategy === "binning") return view === "temporal_view"
-        ? ["input-text", "checkbox-group", "radiobutton-group", "single-select-dropdown", "multi-select-dropdown", "superprovenance"].includes(id)
+        ? (isSlider(id) && !composite) || ["input-text", "checkbox-group", "radiobutton-group", "single-select-dropdown", "multi-select-dropdown", "superprovenance"].includes(id)
         : isSlider(id);
     if (id === "superprovenance") return strategy === "clipping" || (view === "temporal_view" && ["smoothing", "zoom_in"].includes(strategy));
     if (isSlider(id)) return view === "temporal_view" || strategy !== "zoom_in";
@@ -227,7 +227,7 @@ export function effectiveScalability(id, scalability) {
             return result;
         };
         if (selected.strategy === "composite") {
-            const actions = items => items.filter(action => supportsStrategy(id, view, action.strategy)).map(adapt);
+            const actions = items => items.filter(action => supportsStrategy(id, view, action.strategy, { composite: true })).map(adapt);
             return [view, { strategy: "composite", rules: selected.rules.map(rule => ({ when: rule.when, apply: actions(rule.apply) })), default: actions(selected.default) }];
         }
         return [view, supportsStrategy(id, view, selected.strategy) ? adapt(selected) : { strategy: "none" }];
@@ -235,8 +235,8 @@ export function effectiveScalability(id, scalability) {
 }
 
 export function strategyAvailabilityMessage(id, view, config) {
-    const actions = viewActions(config);
-    const unsupported = actions.filter(action => !supportsStrategy(id, view, action.strategy));
-    if (!unsupported.length) return null;
+    const composite = config.strategy === "composite";
+    const unsupported = viewActions(config).some(action => !supportsStrategy(id, view, action.strategy, { composite }));
+    if (!unsupported) return null;
     return `Selected scalability strategy not supported in ${view === "aggregate_view" ? "aggregate" : "temporal"} view`;
 }

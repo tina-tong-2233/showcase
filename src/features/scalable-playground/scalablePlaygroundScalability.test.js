@@ -85,7 +85,7 @@ test("text uses the selected temporal method and trigger without adding a zoom b
             assert.deepEqual(widget(id).temporal_view.smoothing_options, expected);
         }
         for (const id of ["checkbox-group", "radiobutton-group", "single-select-dropdown", "multi-select-dropdown", "superprovenance"]) {
-            assert.deepEqual(widget(id).temporal_view.smoothing_options, { trigger: expected.trigger, blur_radius: 1.2 });
+            assert.deepEqual(widget(id).temporal_view.smoothing_options, { trigger: expected.trigger, blur_radius: 5 });
         }
         assert.equal(buildScalability(settings).linkedFocus, false);
     }
@@ -147,7 +147,7 @@ test("standard zoom preserves cross filtering and respects threshold and Off", (
 test("Auto binning ignores inactive manual inputs and retains the selected algorithm", () => {
     const settings = createScalabilitySettings();
     Object.assign(settings.temporal, { strategy: "binning", algorithm: "quantile", binCount: NaN });
-    for (const id of ["input-text", "checkbox-group", "multi-select-dropdown", "radiobutton-group", "single-select-dropdown"]) {
+    for (const id of ["single-slider", "range-slider", "input-text", "checkbox-group", "multi-select-dropdown", "radiobutton-group", "single-select-dropdown"]) {
         assert.deepEqual(forWidget(settings)(id).temporal_view.binning_options, { auto_binning: true });
     }
     settings.temporal.autoBinning = false;
@@ -166,7 +166,7 @@ test("unsupported binning falls back to None and warns only for the affected vie
         "radiobutton-group", "single-select-dropdown", "multi-select-dropdown", "superprovenance"];
     const supported = {
         aggregate_view: ["single-slider", "range-slider"],
-        temporal_view: ["input-text", "checkbox-group", "radiobutton-group", "single-select-dropdown", "multi-select-dropdown", "superprovenance"],
+        temporal_view: widgets,
     };
     const none = { strategy: "none" };
     for (const id of widgets) {
@@ -334,6 +334,9 @@ test("Composite Binning follows the widget support matrix without removing other
     const settings = createScalabilitySettings();
     settings.aggregate.strategy = settings.temporal.strategy = "composite";
     settings.temporal.composite.default = [createScalabilityAction("binning"), createScalabilityAction("zoom_in")];
+    const temporalRule = createRule();
+    temporalRule.apply = [createScalabilityAction("binning"), createScalabilityAction("clipping")];
+    settings.temporal.composite.rules = [temporalRule];
     const rule = createRule();
     rule.apply = [createScalabilityAction("clipping"), createScalabilityAction("binning"), createScalabilityAction("window")];
     settings.aggregate.composite.rules = [rule];
@@ -342,6 +345,7 @@ test("Composite Binning follows the widget support matrix without removing other
         const slider = id.endsWith("-slider");
         const effective = effectiveScalability(id, scalability);
         assert.deepEqual(effective.temporal_view.default.map(action => action.strategy), slider ? ["zoom_in"] : ["binning", "zoom_in"], id);
+        assert.deepEqual(effective.temporal_view.rules[0].apply.map(action => action.strategy), slider ? ["clipping"] : ["binning", "clipping"], id);
         assert.deepEqual(effective.aggregate_view.rules[0].when, { interactions: { gte: 50 } }, id);
         assert.deepEqual(effective.aggregate_view.rules[0].apply.map(action => action.strategy), slider ? ["clipping", "binning", "window"] : ["clipping"], id);
         assert.equal(Boolean(strategyAvailabilityMessage(id, "temporal_view", scalability.temporal_view)), slider, id);
