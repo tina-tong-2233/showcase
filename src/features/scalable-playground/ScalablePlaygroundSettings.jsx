@@ -1,5 +1,5 @@
 import { cloneElement, useId, useState } from "react";
-import { actionStrategies, binAlgorithms, binInteger, canSelectActionStrategy, createCondition, createRule, createScalabilityAction, getZoomActions, setSavgolWindow } from "./scalablePlaygroundScalability";
+import { actionStrategies, binAlgorithms, binInteger, canSelectActionStrategy, createCondition, createRule, createScalabilityAction, setSavgolWindow } from "./scalablePlaygroundScalability";
 
 function Field({ label, info, children }) {
     const id = useId();
@@ -115,13 +115,8 @@ function BinningFields({ value, onChange, temporal, mode }) {
     </div>;
 }
 
-function CrossFilteringField({ value, onChange }) {
-    return <label className="scalable-playground-page__check-row"><input type="checkbox" checked={value} onChange={event => onChange(event.target.checked)} /> Enable cross filtering</label>;
-}
-
-function ZoomFields({ value, onChange, temporal, composite = false }) {
+function ZoomFields({ value, onChange, composite = false }) {
     return <div className="scalable-playground-page__parameter-branch">
-        {temporal && !composite && <CrossFilteringField value={value.cross_filtering} onChange={cross_filtering => onChange({ ...value, cross_filtering })} />}
         <fieldset className="scalable-playground-page__checkboxes"><legend>Zoom dimensions</legend>
             {[["interactions", "Interactions"], ["values", "Values"], ["interactions-values", "Interactions + values"]].map(([mode, label]) => <label key={mode}>
                 <input type="checkbox" checked={value.modes.includes(mode)} onChange={event => onChange({ ...value, modes: event.target.checked ? [...value.modes, mode] : value.modes.filter(item => item !== mode) })} /> {label}
@@ -151,7 +146,7 @@ function StrategyFields({ value, onChange, temporal, mode, composite = false }) 
         {value.strategy === "clipping" && <TriggerFields automatic value={value.clipping} onChange={clipping => onChange({ ...value, clipping })} />}
         {value.strategy === "binning" && <BinningFields value={value} onChange={onChange} temporal={temporal} mode={mode} />}
         {value.strategy === "smoothing" && <SmoothingFields temporal={temporal} composite={composite} value={value.smoothing} onChange={smoothing => onChange({ ...value, smoothing })} />}
-        {value.strategy === "zoom_in" && <ZoomFields temporal={temporal} composite={composite} value={value.zoom} onChange={zoom => onChange({ ...value, zoom })} />}
+        {value.strategy === "zoom_in" && <ZoomFields composite={composite} value={value.zoom} onChange={zoom => onChange({ ...value, zoom })} />}
     </>;
 }
 
@@ -240,7 +235,6 @@ function ViewSettings({ value, onChange, mode, temporal = false }) {
             <option value="binning">Binning</option>{!temporal && <option value="window">Window</option>}<option value="composite">Composite</option>
         </select></Field>
         {value.strategy === "composite" ? <>
-            {temporal && getZoomActions(value).length > 0 && <CrossFilteringField value={value.zoom.cross_filtering} onChange={cross_filtering => onChange({ ...value, zoom: { ...value.zoom, cross_filtering } })} />}
             <CompositeFields temporal={temporal} mode={mode} value={value.composite} onChange={composite => onChange({ ...value, composite })} />
         </> : <StrategyFields temporal={temporal} mode={mode} value={value} onChange={onChange} />}
     </SettingsSection>;

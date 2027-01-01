@@ -38,7 +38,6 @@ const actionDefaults = strategy => ({
         modes: ["interactions", "values", "interactions-values"],
         visibility: "all-active",
         auto_zoom: true,
-        cross_filtering: true,
         trigger: triggerDefaults(),
     },
 });
@@ -180,18 +179,11 @@ export function updateAppliedSettings(previous, next) {
 
 const compositeActions = ({ rules, default: defaultActions }) => [...rules.flatMap(rule => rule.apply), ...defaultActions];
 
-export function getZoomActions(view) {
-    const actions = view.strategy === "composite" ? compositeActions(view.composite) : [view];
-    return actions.filter(action => action.strategy === "zoom_in");
-}
-
 export function buildScalability(settings) {
     const aggregate = buildScalabilityView(settings.aggregate, false);
     const temporal = buildScalabilityView(settings.temporal, true);
     const scalability = { aggregate_view: aggregate.config, temporal_view: temporal.config };
-    const linkedFocus = settings.temporal.zoom.cross_filtering
-        && getZoomActions(settings.temporal).some(action => action.zoom.visibility !== "off");
-    return { scalability, linkedFocus, errors: [...aggregate.errors, ...temporal.errors] };
+    return { scalability, errors: [...aggregate.errors, ...temporal.errors] };
 }
 
 const viewActions = view => view.strategy === "composite" ? compositeActions(view) : [view];

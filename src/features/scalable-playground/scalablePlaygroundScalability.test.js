@@ -43,7 +43,6 @@ test("Temporal Savgol applies from every other strategy even with an invalid Agg
         assert.match(buildScalability(draft).errors[0], /^Aggregate View:/);
         const applied = updateAppliedSettings(previous, draft);
         assert.strictEqual(applied.aggregate, previous.aggregate);
-        assert.equal(buildScalability(applied).linkedFocus, false);
         for (const widget of ["single-slider", "range-slider", "input-text"]) {
             assert.deepEqual(forWidget(applied)(widget).temporal_view.smoothing_options.method,
                 { type: "savgol", options: { window_size: 5, degree: 3 } }, strategy);
@@ -87,7 +86,6 @@ test("text uses the selected temporal method and trigger without adding a zoom b
         for (const id of ["checkbox-group", "radiobutton-group", "single-select-dropdown", "multi-select-dropdown", "superprovenance"]) {
             assert.deepEqual(widget(id).temporal_view.smoothing_options, { trigger: expected.trigger, blur_radius: 5 });
         }
-        assert.equal(buildScalability(settings).linkedFocus, false);
     }
 });
 
@@ -117,23 +115,12 @@ test("slider windows coexist with temporal strategies and never reach text input
     assert.deepEqual(widget("superprovenance").temporal_view, { strategy: "binning", binning_options: { auto_binning: true } });
 });
 
-test("standard zoom preserves cross filtering and respects threshold and Off", () => {
+test("standard zoom serializes its threshold and Off settings", () => {
     const settings = createScalabilitySettings();
     const { zoom } = settings.temporal;
-    assert.equal(zoom.cross_filtering, true);
     assert.equal(zoom.auto_zoom, true);
     assert.equal(createScalabilityAction("zoom_in").zoom.auto_zoom, true);
-    assert.equal(buildScalability(settings).linkedFocus, true);
-    zoom.cross_filtering = false;
-    assert.equal(buildScalability(settings).linkedFocus, false);
-    zoom.cross_filtering = true;
-    for (const strategy of ["none", "clipping", "smoothing", "binning"]) {
-        settings.temporal.strategy = strategy;
-        assert.equal(buildScalability(settings).linkedFocus, false, strategy);
-    }
-    settings.temporal.strategy = "zoom_in";
     zoom.visibility = "after-trigger";
-    assert.equal(buildScalability(settings).linkedFocus, true);
     const widget = forWidget(settings);
     assert.equal(widget("input-text").temporal_view.zoom_in_options.trigger.threshold, zoom.trigger.interaction);
     assert.deepEqual(widget("single-slider").temporal_view.zoom_in_options.modes, zoom.modes);
@@ -141,7 +128,6 @@ test("standard zoom preserves cross filtering and respects threshold and Off", (
     assert.deepEqual(forWidget(settings)("input-text").temporal_view, {
         strategy: "zoom_in", zoom_in_options: { modes: ["interactions"], visibility: "off" },
     });
-    assert.equal(buildScalability(settings).linkedFocus, false);
 });
 
 test("Auto binning ignores inactive manual inputs and retains the selected algorithm", () => {
@@ -209,27 +195,6 @@ test("Composite serializes rules in precedence order and keeps a separate defaul
     assert.deepEqual(view.rules.map(rule => rule.apply[0].strategy), ["zoom_in", "clipping"]);
     assert.equal(view.default[0].strategy, "smoothing");
     assert.deepEqual(view.default[0].smoothing_options.trigger, { type: "interaction", threshold: 50 });
-});
-
-test("Composite cross filtering requires the temporal toggle and a visible Zoom In action", () => {
-    const settings = createScalabilitySettings();
-    settings.temporal.strategy = "composite";
-    assert.equal(buildScalability(settings).linkedFocus, false);
-
-    const rule = createRule();
-    const ruleZoom = createScalabilityAction("zoom_in");
-    rule.apply = [ruleZoom];
-    settings.temporal.composite.rules = [rule];
-    assert.equal(buildScalability(settings).linkedFocus, true);
-
-    ruleZoom.zoom.visibility = "off";
-    assert.equal(buildScalability(settings).linkedFocus, false);
-
-    settings.temporal.composite.default = [createScalabilityAction("zoom_in")];
-    assert.equal(buildScalability(settings).linkedFocus, true);
-
-    settings.temporal.zoom.cross_filtering = false;
-    assert.equal(buildScalability(settings).linkedFocus, false);
 });
 
 test("Composite drops unsupported actions without dropping the rule or supported text actions", () => {

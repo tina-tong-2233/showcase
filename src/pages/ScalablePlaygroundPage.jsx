@@ -290,8 +290,8 @@ export default function ScalablePlaygroundPage() {
     const [appliedSettings, setAppliedSettings] = useState(settings);
     const [selectedCount, setSelectedCount] = useState(0);
     const [simulation, setSimulation] = useState(() => createSimulatedProvenance(0));
-    const { scalability, linkedFocus } = useMemo(() => buildScalability(appliedSettings), [appliedSettings]);
-    const { errors, linkedFocus: requestedLinkedFocus } = buildScalability(settings);
+    const { scalability } = useMemo(() => buildScalability(appliedSettings), [appliedSettings]);
+    const { errors } = buildScalability(settings);
     const changeSettings = next => {
         setSettings(next);
         setAppliedSettings(previous => updateAppliedSettings(previous, next));
@@ -408,7 +408,7 @@ export default function ScalablePlaygroundPage() {
                     <h2>Super Provenance Widgets</h2>
                     <div className="case-study-visualization__canvas" aria-busy={loading}>
                         {loading && <div role="status">Loading…</div>}
-                        <ProvenanceProvider crossFilter={linkedFocus && requestedLinkedFocus}>
+                        <ProvenanceProvider>
                             {widgets}
                         </ProvenanceProvider>
                     </div>
