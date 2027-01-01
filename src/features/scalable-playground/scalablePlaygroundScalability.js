@@ -23,7 +23,7 @@ const actionDefaults = strategy => ({
     algorithm: "defined_interval",
     definedBinInterval: 5,
     binCount: 10,
-    autoBinning: true,
+    binBreaks: "",
     window: { window_size: 50, window_start: 0 },
     clipping: triggerDefaults(),
     smoothing: {
@@ -45,14 +45,34 @@ const actionDefaults = strategy => ({
 export const createScalabilityAction = strategy => ({ id: editorId(), ...actionDefaults(strategy) });
 
 export const binAlgorithms = {
-    defined_interval: "Defined Interval",
-    equal_interval: "Equal Interval",
-    geometric_interval: "Geometric Interval",
-    quantile: "Quantile",
-    percentile: "Percentile",
+    defined_interval: { label: "Defined Interval", parameter: "defined_bin_interval" },
+    equal_interval: { label: "Equal Interval", parameter: "bin_count" },
+    geometric_interval: { label: "Geometric Interval", parameter: "bin_count" },
+    exponential_interval: { label: "Exponential Interval", parameter: "bin_count" },
+    quantile: { label: "Quantile", parameter: "bin_count" },
+    percentile: { label: "Percentile" },
+    box_plot: { label: "Box Plot" },
+    standard_deviation: { label: "Standard Deviation", parameter: "bin_count" },
+    maximum_breaks: { label: "Maximum Breaks", parameter: "bin_count" },
+    pretty_breaks: { label: "Pretty Breaks", parameter: "bin_count" },
+    ck_means: { label: "CK-Means", parameter: "bin_count" },
+    head_tail_breaks: { label: "Head/Tail Breaks" },
+    fisher_jenks: { label: "Fisher-Jenks", parameter: "bin_count" },
+    unclassed: { label: "Unclassed" },
+    unique: { label: "Unique" },
+    manual_interval: { label: "Manual Interval", parameter: "bin_breaks" },
+    resiliency: { label: "Resiliency", parameter: "bin_count" },
 };
 
 export const binInteger = value => Number.isSafeInteger(value) && value >= 1;
+export const maxBinCount = 100;
+export const maxBinBreaks = 9999;
+
+function parseBinBreaks(value) {
+    const entries = value.trim() ? value.split(",").map(entry => entry.trim()) : [];
+    if (entries.length > maxBinBreaks || entries.some(entry => !/^[+-]?\d+$/.test(entry) || !Number.isSafeInteger(Number(entry)))) return null;
+    return entries.map(Number);
+}
 
 const viewDefaults = strategy => ({
     ...actionDefaults(strategy),
@@ -101,19 +121,23 @@ function buildScalabilityView(view, temporal) {
             result.clipping_options = { trigger: view.clipping.automatic ? { type: view.clipping.type } : threshold(view.clipping) };
         }
         if (view.strategy === "binning") {
-            const { algorithm, binCount, definedBinInterval } = view;
-            if (temporal && view.autoBinning) {
-                result.binning_options = { auto_binning: true };
-            } else if (algorithm === "defined_interval") {
+            const { algorithm, binCount, definedBinInterval, binBreaks } = view;
+            const options = { algorithm };
+            const method = Object.hasOwn(binAlgorithms, algorithm) ? binAlgorithms[algorithm] : null;
+            if (!method) {
+                errors.push(title + ": unknown binning algorithm.");
+            } else if (method.parameter === "defined_bin_interval") {
                 if (!binInteger(definedBinInterval)) errors.push(title + ": defined bin interval must be a positive integer.");
-                result.binning_options = { algorithm, defined_bin_interval: definedBinInterval };
-            } else if (algorithm === "percentile") {
-                result.binning_options = { algorithm };
-            } else {
-                if (!Object.hasOwn(binAlgorithms, algorithm)) errors.push(title + ": unknown binning algorithm.");
-                if (!binInteger(binCount) || binCount > 100) errors.push(title + ": bin count must be an integer from 1 to 100.");
-                result.binning_options = { algorithm, bin_count: binCount };
+                options.defined_bin_interval = definedBinInterval;
+            } else if (method.parameter === "bin_count") {
+                if (!binInteger(binCount) || binCount > maxBinCount) errors.push(title + `: bin count must be an integer from 1 to ${maxBinCount}.`);
+                options.bin_count = binCount;
+            } else if (method.parameter === "bin_breaks") {
+                const parsed = parseBinBreaks(binBreaks);
+                if (!parsed) errors.push(title + `: bin breaks must be a comma-separated list of at most ${maxBinBreaks} integers.`);
+                else options.bin_breaks = parsed;
             }
+            result.binning_options = options;
         }
         if (view.strategy === "smoothing") {
             const smoothing = view.smoothing;

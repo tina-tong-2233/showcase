@@ -1,12 +1,12 @@
 import { cloneElement, useId, useState } from "react";
-import { actionStrategies, binAlgorithms, binInteger, canSelectActionStrategy, createCondition, createRule, createScalabilityAction, setSavgolWindow } from "./scalablePlaygroundScalability";
+import { actionStrategies, binAlgorithms, binInteger, canSelectActionStrategy, createCondition, createRule, createScalabilityAction, maxBinCount, setSavgolWindow } from "./scalablePlaygroundScalability";
 
 function Field({ label, info, children }) {
     const id = useId();
     if (info) return <div className="scalable-playground-page__field">
         <div className="scalable-playground-page__field-label scalable-playground-page__field-label--with-info">
             <label htmlFor={id}>{label}</label>
-            <button type="button" className="scalable-playground-page__field-info" aria-label="Applied Widget" aria-describedby={`${id}-info`}>i</button>
+            <button type="button" className="scalable-playground-page__field-info" aria-label={`About ${label}`} aria-describedby={`${id}-info`}>i</button>
             <span id={`${id}-info`} className="scalable-playground-page__field-tooltip" role="tooltip">{info}</span>
         </div>
         {cloneElement(children, { id })}
@@ -95,23 +95,22 @@ function BinNumber({ label, info, value, onChange, max }) {
 }
 
 function BinningFields({ value, onChange, temporal, mode }) {
-    const manual = !temporal || !value.autoBinning;
-    const defined = value.algorithm === "defined_interval";
+    const parameter = binAlgorithms[value.algorithm]?.parameter;
+    const units = temporal ? mode === "time" ? "seconds" : "interactions" : "slider units";
+    const superNote = temporal && mode === "time" ? "SuperProvenance always uses merged interaction positions, not seconds." : "";
     return <div className="scalable-playground-page__parameter-branch">
-        {/* {!temporal && <p>Applies to Single Slider and Range Slider only.</p>} */}
-        {temporal && <label className="scalable-playground-page__check-row">
-            <input type="checkbox" checked={value.autoBinning} onChange={event => onChange({ ...value, autoBinning: event.target.checked })} /> Auto binning
-        </label>}
-        {manual && <>
-            <Field label="Algorithm"><select value={value.algorithm} onChange={event => onChange({ ...value, algorithm: event.target.value })}>
-                {Object.entries(binAlgorithms).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
-            </select></Field>
-            {defined && <BinNumber label={temporal ? "Defined Bin Interval · " + (mode === "time" ? "seconds" : "interactions") : "Defined Bin Interval"}
-                info={temporal && mode === "time" ? "SuperProvenance always measures this interval in interactions, not seconds." : undefined}
-                value={value.definedBinInterval} onChange={definedBinInterval => onChange({ ...value, definedBinInterval })} />}
-            {!defined && value.algorithm !== "percentile" && <BinNumber label="Bin Count" max={100} value={value.binCount}
-                onChange={binCount => onChange({ ...value, binCount })} />}
-        </>}
+        <Field label="Algorithm"><select value={value.algorithm} onChange={event => onChange({ ...value, algorithm: event.target.value })}>
+            {Object.entries(binAlgorithms).map(([key, { label }]) => <option key={key} value={key}>{label}</option>)}
+        </select></Field>
+        {parameter === "defined_bin_interval" && <BinNumber label={`Defined Bin Interval · ${units}`} info={superNote}
+            value={value.definedBinInterval} onChange={definedBinInterval => onChange({ ...value, definedBinInterval })} />}
+        {parameter === "bin_count" && <BinNumber label="Bin Count" max={maxBinCount} value={value.binCount}
+            onChange={binCount => onChange({ ...value, binCount })} />}
+        {parameter === "bin_breaks" && <Field label={`Bin Breaks · ${units}`}
+            info={["Enter comma-separated integers, or leave blank for no cuts.", superNote].filter(Boolean).join(" ")}>
+            <input type="text" placeholder="e.g. 5, 10, 20" value={value.binBreaks}
+                onChange={event => onChange({ ...value, binBreaks: event.target.value })} />
+        </Field>}
     </div>;
 }
 

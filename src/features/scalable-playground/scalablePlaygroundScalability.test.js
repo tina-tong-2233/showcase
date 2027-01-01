@@ -111,8 +111,9 @@ test("slider windows coexist with temporal strategies and never reach text input
     assert.deepEqual(createScalabilityAction("window").window, settings.aggregate.window);
     assert.deepEqual(widget("single-slider").aggregate_view.window_options, settings.aggregate.window);
     assert.deepEqual(widget("input-text").aggregate_view, { strategy: "none" });
-    assert.deepEqual(widget("radiobutton-group").temporal_view.binning_options, { auto_binning: true });
-    assert.deepEqual(widget("superprovenance").temporal_view, { strategy: "binning", binning_options: { auto_binning: true } });
+    const defaultBinning = { strategy: "binning", binning_options: { algorithm: "defined_interval", defined_bin_interval: 5 } };
+    assert.deepEqual(widget("radiobutton-group").temporal_view, defaultBinning);
+    assert.deepEqual(widget("superprovenance").temporal_view, defaultBinning);
 });
 
 test("standard zoom serializes its threshold and Off settings", () => {
@@ -130,22 +131,20 @@ test("standard zoom serializes its threshold and Off settings", () => {
     });
 });
 
-test("Auto binning ignores inactive manual inputs and retains the selected algorithm", () => {
+test("invalid temporal binning retains the previously applied view until corrected", () => {
     const settings = createScalabilitySettings();
-    Object.assign(settings.temporal, { strategy: "binning", algorithm: "quantile", binCount: NaN });
-    for (const id of ["single-slider", "range-slider", "input-text", "checkbox-group", "multi-select-dropdown", "radiobutton-group", "single-select-dropdown"]) {
-        assert.deepEqual(forWidget(settings)(id).temporal_view.binning_options, { auto_binning: true });
-    }
-    settings.temporal.autoBinning = false;
-    assert.match(buildScalability(settings).errors[0], /bin count/);
-    settings.temporal.binCount = 6;
-    assert.deepEqual(forWidget(settings)("input-text").temporal_view.binning_options, { algorithm: "quantile", bin_count: 6 });
+    settings.temporal.strategy = "binning";
+    const draft = { ...settings, temporal: { ...settings.temporal, algorithm: "quantile", binCount: NaN } };
+    assert.match(buildScalability(draft).errors[0], /bin count/);
+    assert.strictEqual(updateAppliedSettings(settings, draft), settings);
+    draft.temporal.binCount = 6;
+    assert.deepEqual(forWidget(updateAppliedSettings(settings, draft))("input-text").temporal_view.binning_options, { algorithm: "quantile", bin_count: 6 });
 });
 
 test("unsupported binning falls back to None and warns only for the affected view", () => {
     const settings = createScalabilitySettings();
     for (const view of [settings.aggregate, settings.temporal]) {
-        Object.assign(view, { strategy: "binning", autoBinning: false, algorithm: "quantile", binCount: 4 });
+        Object.assign(view, { strategy: "binning", algorithm: "quantile", binCount: 4 });
     }
     const { scalability } = buildScalability(settings);
     const widgets = ["single-slider", "range-slider", "input-text", "checkbox-group",
@@ -246,23 +245,23 @@ test("Input Text keeps temporal smoothing options with Clipping and Zoom In in C
 test("Composite serializes Binning per branch with Clipping, Zoom In, and Window", () => {
     const settings = createScalabilitySettings();
     settings.aggregate.strategy = settings.temporal.strategy = "composite";
-    const automatic = createScalabilityAction("binning");
-    const manual = { ...createScalabilityAction("binning"), autoBinning: false, algorithm: "quantile", binCount: 4 };
+    const manual = { ...createScalabilityAction("binning"), algorithm: "manual_interval", binBreaks: "5, 10" };
+    const quantile = { ...createScalabilityAction("binning"), algorithm: "quantile", binCount: 4 };
     const rule = createRule();
-    rule.apply = [createScalabilityAction("clipping"), manual, createScalabilityAction("zoom_in")];
+    rule.apply = [createScalabilityAction("clipping"), quantile, createScalabilityAction("zoom_in")];
     settings.temporal.composite.rules = [rule];
-    settings.temporal.composite.default = [automatic];
+    settings.temporal.composite.default = [manual];
     settings.aggregate.composite.default = [createScalabilityAction("clipping"), createScalabilityAction("binning"), createScalabilityAction("window")];
 
     const { scalability, errors } = buildScalability(settings);
     assert.deepEqual(errors, []);
     assert.deepEqual(scalability.temporal_view.rules[0].apply.map(action => action.strategy), ["clipping", "binning", "zoom_in"]);
     assert.deepEqual(scalability.temporal_view.rules[0].apply[1], { strategy: "binning", binning_options: { algorithm: "quantile", bin_count: 4 } });
-    assert.deepEqual(scalability.temporal_view.default, [{ strategy: "binning", binning_options: { auto_binning: true } }]);
+    assert.deepEqual(scalability.temporal_view.default, [{ strategy: "binning", binning_options: { algorithm: "manual_interval", bin_breaks: [5, 10] } }]);
     assert.deepEqual(scalability.aggregate_view.default.map(action => action.strategy), ["clipping", "binning", "window"]);
     assert.deepEqual(scalability.aggregate_view.default[1].binning_options, { algorithm: "defined_interval", defined_bin_interval: 5 });
 
-    manual.binCount = 101;
+    quantile.binCount = 101;
     assert.match(buildScalability(settings).errors[0], /Temporal View \/ Rule 1 \/ Apply \/ Action 2: bin count/);
 });
 
@@ -338,7 +337,6 @@ test("both views send only active BinGuru parameters and enforce positive intege
         const settings = createScalabilitySettings();
         const view = settings[name];
         view.strategy = "binning";
-        view.autoBinning = false;
         const id = name === "aggregate" ? "range-slider" : "radiobutton-group";
         const options = () => forWidget(settings)(id)[name + "_view"].binning_options;
         assert.deepEqual(options(), { algorithm: "defined_interval", defined_bin_interval: 5 });
@@ -346,7 +344,8 @@ test("both views send only active BinGuru parameters and enforce positive intege
             view.definedBinInterval = n;
             assert.match(buildScalability(settings).errors[0], /interval/);
         }
-        for (const algorithm of ["equal_interval", "geometric_interval", "quantile"]) {
+        view.binBreaks = "bad draft";
+        for (const algorithm of ["equal_interval", "geometric_interval", "exponential_interval", "quantile", "standard_deviation", "maximum_breaks", "pretty_breaks", "ck_means", "fisher_jenks", "resiliency"]) {
             view.algorithm = algorithm;
             for (const n of [-1, 0, 0.5, 1.5, 101]) {
                 view.binCount = n;
@@ -355,7 +354,28 @@ test("both views send only active BinGuru parameters and enforce positive intege
             view.binCount = 4;
             assert.deepEqual(options(), { algorithm, bin_count: 4 });
         }
-        view.algorithm = "percentile";
-        assert.deepEqual(options(), { algorithm: "percentile" });
+        view.binCount = NaN;
+        for (const algorithm of ["percentile", "box_plot", "head_tail_breaks", "unclassed", "unique"]) {
+            view.algorithm = algorithm;
+            assert.deepEqual(options(), { algorithm });
+        }
+        view.algorithm = "unknown";
+        assert.deepEqual(buildScalability(settings).errors, [`${name === "aggregate" ? "Aggregate" : "Temporal"} View: unknown binning algorithm.`]);
+    }
+});
+
+test("manual interval accepts signed integers and preserves the last valid draft", () => {
+    for (const [name, id] of [["aggregate", "single-slider"], ["temporal", "superprovenance"]]) {
+        const settings = createScalabilitySettings();
+        Object.assign(settings[name], { strategy: "binning", algorithm: "manual_interval", binBreaks: " -10, 0, 20 " });
+        const options = draft => forWidget(draft)(id)[name + "_view"].binning_options;
+        assert.deepEqual(options(settings), { algorithm: "manual_interval", bin_breaks: [-10, 0, 20] });
+        const draft = binBreaks => ({ ...settings, [name]: { ...settings[name], binBreaks } });
+        assert.deepEqual(options(draft(" ")), { algorithm: "manual_interval", bin_breaks: [] });
+        assert.equal(options(draft(Array(9999).fill("1").join(","))).bin_breaks.length, 9999);
+        for (const input of ["1,", "1,,3", "1.5", "2e8", "abc", "9007199254740992", Array(10000).fill("1").join(",")]) {
+            assert.match(buildScalability(draft(input)).errors[0], /bin breaks/);
+            assert.strictEqual(updateAppliedSettings(settings, draft(input)), settings);
+        }
     }
 });
